@@ -24,7 +24,7 @@
         "https://lawplatform.chinaunicom.cn/web/*"
       ],
       "js": [
-        "capture.js"
+        "src/page/capture.js"
       ],
       "world": "MAIN",
       "run_at": "document_start"
@@ -34,8 +34,18 @@
         "https://lawplatform.chinaunicom.cn/web/*"
       ],
       "js": [
-        "plan.js",
-        "check.js"
+        "src/shared/platform.js",
+        "src/content/runtime.js",
+        "src/content/task/goals.js",
+        "src/content/pages/list.js",
+        "src/content/pages/detail.js",
+        "src/content/pages/points.js",
+        "src/content/task/navigation.js",
+        "src/content/task/runner.js",
+        "src/content/panel/styles.js",
+        "src/content/panel/template.js",
+        "src/content/panel/panel.js",
+        "src/content/main.js"
       ],
       "run_at": "document_idle"
     }
@@ -44,6 +54,6 @@
     "storage"
   ],
   "background": {
-    "service_worker": "tabs.js"
+    "service_worker": "src/background/worker.js"
   }
 }
