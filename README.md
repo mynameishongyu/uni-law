@@ -67,4 +67,4 @@
 
 ---
 
-反馈问题或参与开发，请查看[贡献指南](CONTRIBUTING.md)。
+反馈问题或参与开发，请查看[开发指南](docs/development.md)。提交 PR 前，请阅读[贡献规范](CONTRIBUTING.md)。
