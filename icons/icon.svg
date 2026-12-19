@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <title>Law Check</title>
+  <defs>
+    <linearGradient id="navy" x1="0" x2="0.82" y1="0" y2="1">
+      <stop stop-color="#194d61"/>
+      <stop offset="0.64" stop-color="#102d42"/>
+      <stop offset="1" stop-color="#0a1f32"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="1" x2="0" y1="0" y2="1">
+      <stop stop-color="#a6ffe5"/>
+      <stop offset="1" stop-color="#32dfc2"/>
+    </linearGradient>
+  </defs>
+  <rect x="1" y="1" width="126" height="126" rx="32" fill="url(#navy)" stroke="#3e6b79" stroke-width="2"/>
+  <path fill="#fff" d="M16 54Q16 48 22 49Q44 52 60 68V110Q43 97 21 94Q16 93 16 88Z M68 68Q84 52 106 49Q112 48 112 54V88Q112 93 107 94Q85 97 68 110Z"/>
+  <path d="M42 32L60 50L90 20" fill="none" stroke="url(#mint)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

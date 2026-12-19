@@ -1,0 +1,59 @@
+{
+  "manifest_version": 3,
+  "name": "法治平台 · 自动验收",
+  "version": "1.0.0",
+  "description": "支持按栏目验收和按目标分数停止。仅管理任务创建的后台详情页，手动接管的页面不会自动关闭。",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "20": "icons/icon-20.png",
+      "24": "icons/icon-24.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://lawplatform.chinaunicom.cn/web/*"
+      ],
+      "js": [
+        "src/page/capture.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://lawplatform.chinaunicom.cn/web/*"
+      ],
+      "js": [
+        "src/shared/platform.js",
+        "src/content/runtime.js",
+        "src/content/task/goals.js",
+        "src/content/pages/list.js",
+        "src/content/pages/detail.js",
+        "src/content/pages/points.js",
+        "src/content/task/navigation.js",
+        "src/content/task/runner.js",
+        "src/content/panel/styles.js",
+        "src/content/panel/template.js",
+        "src/content/panel/panel.js",
+        "src/content/main.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "src/background/worker.js"
+  }
+}
