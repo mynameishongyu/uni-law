@@ -67,7 +67,7 @@ jobs:
         run: pnpm test:package
       - name: 安装 Chromium
         run: pnpm exec playwright install --with-deps --no-shell chromium
-      - name: 使用 Playwright 验证面板交互和浏览器重启恢复
+      - name: 使用 Playwright 验证面板交互、后台终止与浏览器重启恢复
         id: e2e
         run: pnpm test:e2e
       - name: 保存 Playwright 报告、失败截图、日志和 Trace

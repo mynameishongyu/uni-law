@@ -40,6 +40,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "@wxt-dev/module-react": "1.2.2",
     "fake-indexeddb": "6.2.9",
+    "fast-check": "5.0.1",
     "jsdom": "31.3.0",
     "jszip": "3.10.2",
     "shadcn": "4.24.1",
