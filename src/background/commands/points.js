@@ -1,7 +1,7 @@
-'use strict';
+import { platform } from '../../shared/platform.js';
 
-globalThis.UniLaw.scoreTabs = (() => {
-  const { platform, session, storage } = globalThis.UniLaw;
+/** @param {typeof chrome} api */
+export function createScoreTabs(api, storage, session) {
   const { inApp, isList, POINTS } = platform;
   const { store, get, put, entries, jobKey, pointsKey } = storage;
   const { gate } = session;
@@ -32,7 +32,7 @@ globalThis.UniLaw.scoreTabs = (() => {
     const sources = [];
     for (const [, record] of await entries('points:')) {
       try {
-        const tab = await chrome.tabs.get(record.id);
+        const tab = await api.tabs.get(record.id);
         if (tab?.windowId === windowId) sources.push({ ...record, discarded: tab.discarded });
       } catch {
         /* 关闭标签页时由 onRemoved 清理 */
@@ -44,7 +44,7 @@ globalThis.UniLaw.scoreTabs = (() => {
         const points = new URL(sender.url);
         points.hash = POINTS;
         if ((await gate(id, job, true)) !== 'running') return false;
-        const tab = await chrome.tabs.create({ windowId, active: false, url: points.href });
+        const tab = await api.tabs.create({ windowId, active: false, url: points.href });
         return { waiting: true, opening: tab.id };
       }
       if (msg.opening) return { waiting: true };
@@ -55,11 +55,11 @@ globalThis.UniLaw.scoreTabs = (() => {
     if (msg.opening && msg.opening !== source.id) return { error: '积分页已变化，请核对后继续。' };
     if (msg.tabId && msg.tabId !== source.id) return { error: '积分页已更换，请核对账号和日期，再继续。' };
     if (source.discarded) {
-      if (!msg.reloading) await chrome.tabs.reload(source.id);
+      if (!msg.reloading) await api.tabs.reload(source.id);
       return { waiting: true, opening: source.id, reloading: true };
     }
     try {
-      const result = await chrome.tabs.sendMessage(
+      const result = await api.tabs.sendMessage(
         source.id,
         { kind: 'query-points', mode: msg.mode, range: msg.range, scope: job.scope },
         { documentId: source.document }
@@ -74,4 +74,4 @@ globalThis.UniLaw.scoreTabs = (() => {
   }
 
   return { scoreSource, readScore };
-})();
+}

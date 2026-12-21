@@ -1,7 +1,7 @@
-'use strict';
+import { platform } from '../../shared/platform.js';
+import { goals } from '../task/goals.js';
 
-globalThis.UniLaw.points = (() => {
-  const { platform, runtime, goals } = globalThis.UniLaw;
+export function createPoints(runtime) {
   const { POINTS } = platform;
   const { compact, disabled, shown, spinning, text, typing } = runtime;
   const { today, equalRange } = goals;
@@ -159,4 +159,4 @@ globalThis.UniLaw.points = (() => {
   }
 
   return { onPoints, queryScore };
-})();
+}

@@ -12,7 +12,7 @@
 ## 开发与验证
 
 1. 从最新的 `main` 创建工作分支。每个 PR 尽量只解决一个问题。
-2. 按[开发指南](docs/development.md)加载源码，参照[架构说明](docs/architecture.md)定位模块。修改扩展后，在 Chrome 中重新加载扩展并刷新测试页。
+2. 按[开发指南](docs/development.md#本地开发)启动 `pnpm dev`，在 Chrome 中加载 `.output/chrome-mv3-dev/`。参照[架构说明](docs/architecture.md)定位模块。
 3. 使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2，在项目根目录运行检查。首次运行或 Playwright 版本变化时，按[测试指南](docs/testing.md)安装 Chromium。
 
 ```sh

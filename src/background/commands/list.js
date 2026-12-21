@@ -1,7 +1,7 @@
-'use strict';
+import { platform } from '../../shared/platform.js';
 
-globalThis.UniLaw.listCommand = (() => {
-  const { platform, session, storage, progress } = globalThis.UniLaw;
+/** @param {typeof chrome} api */
+export function createListCommand(api, storage, session, progress) {
   const { isList, detailId, maxPending } = platform;
   const { jobKey, childKey, get, put, entries } = storage;
   const { children, stop, settle, gate } = session;
@@ -47,7 +47,7 @@ globalThis.UniLaw.listCommand = (() => {
     if (!rollback) return false;
     let tab;
     try {
-      tab = await chrome.tabs.create({ windowId, active: false, url: url.href });
+      tab = await api.tabs.create({ windowId, active: false, url: url.href });
     } catch {
       // 浏览器明确拒绝创建标签页时，继续任务仍可重试该文章。
       await rollback();
@@ -106,4 +106,4 @@ globalThis.UniLaw.listCommand = (() => {
   }
 
   return listCommand;
-})();
+}

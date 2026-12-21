@@ -1,7 +1,7 @@
-'use strict';
+import { platform } from '../../shared/platform.js';
 
-globalThis.UniLaw.detailCommand = (() => {
-  const { platform, session, storage } = globalThis.UniLaw;
+/** @param {typeof chrome} api */
+export function createDetailCommand(api, storage, session) {
   const { detailId } = platform;
   const { childKey, jobKey, get, put } = storage;
   const { gate, settle } = session;
@@ -26,7 +26,7 @@ globalThis.UniLaw.detailCommand = (() => {
       rec.url !== sender.url ||
       !detailId(new URL(sender.url)) ||
       (rec.document && rec.document !== sender.documentId) ||
-      !safeTab(await chrome.tabs.get(id), rec)
+      !safeTab(await api.tabs.get(id), rec)
     ) {
       await settle(id, '页面已切换或被接管');
       return false;
@@ -48,19 +48,19 @@ globalThis.UniLaw.detailCommand = (() => {
     }
     if (mode === 'paused' || msg.kind === 'check') return mode;
     if (msg.kind !== 'close') return false;
-    const confirmed = await chrome.tabs.sendMessage(
+    const confirmed = await api.tabs.sendMessage(
       id,
       { kind: 'confirm-close', url: rec.url },
       { documentId: rec.document }
     );
-    if (confirmed !== true || !safeTab(await chrome.tabs.get(id), rec)) {
+    if (confirmed !== true || !safeTab(await api.tabs.get(id), rec)) {
       await settle(id, '关闭前未通过检查');
       return false;
     }
-    await chrome.tabs.remove(id);
+    await api.tabs.remove(id);
     await settle(id, '');
     return true;
   }
 
   return detailCommand;
-})();
+}

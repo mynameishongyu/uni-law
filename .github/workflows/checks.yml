@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: '留空只构建 ZIP。创建 Release 草稿请选 main，填写 manifest.json 中的版本号（不含 v）'
+        description: '留空只构建 ZIP。创建 Release 草稿请选 main，填写 package.json 中的版本号（不含 v）'
         type: string
         required: false
 
@@ -39,16 +39,16 @@ jobs:
         env:
           VERSION: ${{ inputs.release_version }}
         run: |
-          expected=$(node -p 'require("./manifest.json").version')
+          expected=$(node -p 'require("./package.json").version')
           if [[ "$GITHUB_REF" != refs/heads/main || ! "$VERSION" =~ ^[0-9]+(\.[0-9]+){0,3}$ || "$VERSION" != "$expected" ]]; then
-            echo "::error::请在 main 上运行，并填写与 manifest.json 一致的版本号（不含 v）。"
+            echo "::error::请在 main 上运行，并填写与 package.json 一致的版本号（不含 v）。"
             exit 1
           fi
       - name: 按锁文件安装开发依赖
         run: |
           corepack enable pnpm
           pnpm install --frozen-lockfile --ignore-scripts
-      - name: 检查 JavaScript 类型
+      - name: 检查扩展脚本、React 组件和 WXT 配置的类型
         run: pnpm typecheck
       - name: 运行单元测试
         run: pnpm test:unit
@@ -58,7 +58,7 @@ jobs:
         run: pnpm build
       - name: 安装 Chromium
         run: pnpm exec playwright install --with-deps --no-shell chromium
-      - name: 用安装包验证浏览器重启恢复
+      - name: 校验安装包并验证面板交互和浏览器重启恢复
         id: e2e
         run: pnpm test:e2e
       - name: 保存浏览器失败截图和日志
@@ -68,7 +68,7 @@ jobs:
           name: browser-diagnostics
           path: |
             test-results/*.png
-            test-results/browser.log
+            test-results/*.log
           retention-days: 7
       - name: 保存安装包
         if: github.event_name != 'pull_request'

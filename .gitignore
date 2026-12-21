@@ -2,3 +2,6 @@
 /dist/
 /node_modules/
 /test-results/
+/.wxt/
+/.output/
+/web-ext.config.ts

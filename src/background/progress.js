@@ -1,8 +1,7 @@
-'use strict';
+import { platform } from '../shared/platform.js';
 
 // 只在后台的串行写队列中调用。持久化任务与历史分键，运行时的标签归属仅存本次会话。
-globalThis.UniLaw.progress = (() => {
-  const { session, storage, platform } = globalThis.UniLaw;
+export function createProgress(storage, session) {
   const { fingerprint } = platform;
   const { children, stop } = session;
   const { store, area, get, put, entries, jobKey, clientKey, historyKey, activeKey, active, write } = storage;
@@ -161,4 +160,4 @@ globalThis.UniLaw.progress = (() => {
   }
 
   return { save, reserve, end, interrupted, connect, client, history, disconnect };
-})();
+}

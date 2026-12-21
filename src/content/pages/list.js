@@ -1,7 +1,5 @@
-'use strict';
-
-globalThis.UniLaw.list = (() => {
-  const { text, visible, compact, shown, spinning, disabled } = globalThis.UniLaw.runtime;
+export function createList(runtime) {
+  const { text, visible, compact, shown, spinning, disabled } = runtime;
   const header = '.publicity-more-right-cart-list-header';
 
   // 标题可含 SVG、图标或空节点。已读标记不参与文章匹配。
@@ -149,4 +147,4 @@ globalThis.UniLaw.list = (() => {
   }
 
   return { name, snapshot, menu, inMenu, gotoPage, getTarget, queryButton, matchesBreadcrumb };
-})();
+}

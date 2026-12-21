@@ -1,22 +1,18 @@
 import {
-  globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync,
+  mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync,
   rmSync, statSync, writeFileSync,
 } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import JSZip from 'jszip';
 
-function runtimeFiles(root, manifest) {
+function runtimeFiles(manifest) {
   const files = new Set([
-    'manifest.json', 'LICENSE', 'icons/icon.svg', 'icons/LUCIDE-LICENSE.txt',
+    'manifest.json', 'LICENSE', 'REACT-LICENSE.txt', 'icons/icon.svg', 'icons/LUCIDE-LICENSE.txt',
     ...Object.values(manifest.icons),
     ...Object.values(manifest.action.default_icon),
-    ...manifest.content_scripts.flatMap(entry => entry.js),
+    ...manifest.content_scripts.flatMap(entry => [...entry.js, ...(entry.css || [])]),
     manifest.background.service_worker,
   ]);
-  // 清单只列出后台入口，importScripts 加载的模块也要随包发布。
-  for (const name of globSync('src/background/**/*.js', { cwd: root })) {
-    files.add(name.split(sep).join('/'));
-  }
   return [...files].sort();
 }
 
@@ -33,15 +29,16 @@ function readSource(root, name) {
 
 export async function build(directory) {
   const root = realpathSync(directory);
-  const manifest = JSON.parse(readSource(root, 'manifest.json'));
+  const output = join(root, '.output/chrome-mv3');
+  const manifest = JSON.parse(readSource(output, 'manifest.json'));
   if (typeof manifest.version !== 'string' || !/^\d+(\.\d+){0,3}$/.test(manifest.version)) {
     throw new Error('无效的扩展版本号');
   }
 
   const zip = new JSZip();
-  for (const name of runtimeFiles(root, manifest)) {
+  for (const name of runtimeFiles(manifest)) {
     // 固定时间、权限和文件顺序，让同一份源码的构建结果可复现。
-    zip.file(`uni-law/${name}`, readSource(root, name), {
+    zip.file(`uni-law/${name}`, readSource(name === 'LICENSE' ? root : output, name), {
       createFolders: false,
       date: new Date('1980-01-01T00:00:00Z'),
       unixPermissions: 0o100644,

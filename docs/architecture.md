@@ -1,20 +1,22 @@
 # UniLaw 扩展架构
 
-UniLaw 是一个 Manifest V3 扩展。Chrome 从仓库根目录的 [manifest.json](../manifest.json) 直接加载脚本。用户操作的入口是列表页内的面板。详情页和积分页各自处理自己的网页控件。
+UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.config.ts)、[package.json](../package.json) 和三个入口，使用 Vite 打包并生成清单。React 负责列表页内的面板，任务执行、平台网页操作和后台存储各自独立。
 
 ## 代码在哪运行
 
 | 运行环境 | 入口 | 职责 |
 | --- | --- | --- |
-| 网页主环境（MAIN） | [page/capture.js](../src/page/capture.js) | 从标题链接或一次打开事件获取详情地址，通过 `uni-law:` 事件返回结果。 |
-| 扩展隔离环境 | [content/main.js](../src/content/main.js) | 识别路由和账号，连接后台，按页面类型挂载面板或处理网页。 |
-| 后台 Service Worker | [background/worker.js](../src/background/worker.js) | 同步注册监听器，检查消息来源和文档，将请求交给对应命令。 |
+| 网页主环境（MAIN） | [capture.content.js](../src/entrypoints/capture.content.js) | 在 `document_start` 注册[标题点击监听](../src/page/capture.js)，从链接或一次打开事件获取详情地址，通过 `uni-law:` 事件返回结果。 |
+| 扩展隔离环境（ISOLATED） | [assistant.content.jsx](../src/entrypoints/assistant.content.jsx) | 在 `document_idle` 启动[页面控制器](../src/content/main.js)，识别路由和账号，连接后台，按页面类型挂载面板或操作网页控件。 |
+| 后台 Service Worker | [background.js](../src/entrypoints/background.js) | [worker.js](../src/background/worker.js) 同步注册监听器，检查消息来源和文档，将请求交给对应命令。 |
 
-[shared/platform.js](../src/shared/platform.js) 在隔离环境和后台分别创建 `globalThis.UniLaw`。二者通过扩展消息通信，内存互相独立。网页主环境无法直接操作这些对象。新增内容脚本按依赖顺序写进清单，新增后台模块在 worker 的 `importScripts` 中加载。
+入口通过 ES 模块显式导入依赖。[shared/platform.js](../src/shared/platform.js) 定义站点范围、路由判断和并发规则。隔离环境和后台各有独立内存，通过扩展消息通信。生产构建保留旧版后台脚本地址 `src/background/worker.js`，兼容原目录升级。
+
+[mount.jsx](../src/content/panel/mount.jsx) 将 React 根节点和样式放进封闭的 Shadow DOM，隔离平台样式。轮询更新进度时保留表单输入，切换账号或恢复存档时重建表单。离开列表后隐藏面板，扩展失效时卸载组件并清理监听器。
 
 ## 从点击开始到收到回执
 
-1. [panel/panel.js](../src/content/panel/panel.js) 收集选项并响应按钮。[view-model.js](../src/content/panel/view-model.js) 用列表快照和任务状态计算进度、按钮、警告和读屏摘要。
+1. [Panel.jsx](../src/content/panel/Panel.jsx) 管理折叠、表单和历史弹窗，将用户操作交给页面控制器。[view-model.js](../src/content/panel/view-model.js) 用列表快照和任务状态计算进度、按钮、警告和读屏摘要。
 2. [task/runner.js](../src/content/task/runner.js) 控制任务生命周期、定时器和进度保存。[step.js](../src/content/task/step.js) 每轮检查任务归属、积分、当前列表和在途数量，决定是否派发文章或交给 [navigation.js](../src/content/task/navigation.js) 翻页、切换栏目。
 3. [pages/list.js](../src/content/pages/list.js) 读取页面和文章地址。后台的 [commands/list.js](../src/background/commands/list.js) 校验地址、任务和并发上限，先保存文章编号，再创建后台标签页。浏览器明确拒绝创建时撤销这次记录。
 4. [pages/detail.js](../src/content/pages/detail.js) 向 [commands/detail.js](../src/background/commands/detail.js) 认领详情页。后台在关闭前再次核对文档和标签页状态。激活、移窗、固定或发声会触发接管，插件保留该页。

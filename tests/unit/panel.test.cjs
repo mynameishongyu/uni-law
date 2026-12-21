@@ -2,8 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { model } = require('../helpers/extension.cjs');
-const { panelView } = model('src/content/task/goals.js', 'src/content/panel/view-model.js');
+const { panelView } = require('../../src/content/panel/view-model.js');
 
 const page = {
   page: '2', valid: true, list: [1, 2, 3, 4], count: 2,

@@ -8,32 +8,34 @@ const { dirname, join } = require('node:path');
 const JSZip = require('jszip');
 
 const files = [
-  'LICENSE', 'icons/LUCIDE-LICENSE.txt', 'icons/icon.svg', 'icons/16.png', 'icons/32.png',
-  'src/content/main.js', 'src/background/worker.js', 'src/background/commands/list.js',
+  'LICENSE', 'REACT-LICENSE.txt', 'icons/LUCIDE-LICENSE.txt', 'icons/icon.svg', 'icons/16.png', 'icons/32.png',
+  'content-scripts/assistant.js', 'background.js', 'content-scripts/capture.js',
 ];
 
 function fixture(t) {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'uni-law-test-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const name of [...files, 'README.md', 'node_modules/tool/index.js', 'src/background/types.d.ts']) {
-    mkdirSync(dirname(join(root, name)), { recursive: true });
-    writeFileSync(join(root, name), name);
+  const output = join(root, '.output/chrome-mv3');
+  for (const name of [...files, 'README.md', 'node_modules/tool/index.js', 'background.js.map', 'src/background/types.d.ts']) {
+    const file = join(name === 'LICENSE' ? root : output, name);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, name);
   }
   const manifest = {
     version: '2.3.4',
     icons: { 16: 'icons/16.png' },
     action: { default_icon: { 32: 'icons/32.png' } },
-    content_scripts: [{ js: ['src/content/main.js'] }],
-    background: { service_worker: 'src/background/worker.js' },
+    content_scripts: [{ js: ['content-scripts/assistant.js'] }, { js: ['content-scripts/capture.js'] }],
+    background: { service_worker: 'background.js' },
   };
-  const save = () => writeFileSync(join(root, 'manifest.json'), JSON.stringify(manifest));
+  const save = () => writeFileSync(join(output, 'manifest.json'), JSON.stringify(manifest));
   save();
-  return { root, manifest, save };
+  return { root, output, manifest, save };
 }
 
-test('安装包只包含运行文件和许可，包含嵌套的后台脚本，重复构建结果相同', async t => {
+test('只打包 WXT 清单引用的脚本、图标与许可，重复构建结果相同', async t => {
   const { build } = await import('../../scripts/package.mjs');
-  const { root } = fixture(t);
+  const { root, output } = fixture(t);
   const path = await build(root);
   assert.equal(path, join(root, 'dist', 'uni-law-2.3.4.zip'));
   const bytes = readFileSync(path);
@@ -41,7 +43,7 @@ test('安装包只包含运行文件和许可，包含嵌套的后台脚本，�
   const names = [...files, 'manifest.json'].sort();
   assert.deepEqual(Object.keys(zip.files), names.map(name => 'uni-law/' + name));
   for (const name of names) {
-    assert.deepEqual(await zip.file('uni-law/' + name).async('nodebuffer'), readFileSync(join(root, name)));
+    assert.deepEqual(await zip.file('uni-law/' + name).async('nodebuffer'), readFileSync(join(name === 'LICENSE' ? root : output, name)));
   }
   assert.deepEqual(readFileSync(await build(root)), bytes);
 });

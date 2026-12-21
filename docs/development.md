@@ -10,29 +10,42 @@
 
 ## 本地开发
 
-1. 在包含本次改动所需代码的分支上新建工作分支。尽量让一个 PR 解决一个问题。
-2. 按[安装说明](usage.md#安装扩展)加载仓库根目录。直接加载源码无需安装开发依赖或构建。
-3. 参照[代码索引](#按改动查找代码)定位模块。修改后，在 Chrome 扩展管理页点击「重新加载」，再刷新已打开的测试页面。
+在工作分支上使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2。在仓库根目录运行以下命令。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+保持终端运行，在测试用的 Chrome 配置中打开 `chrome://extensions/`，启用开发者模式，选择「加载未打包的扩展程序」。WXT 通过 Vite 构建清单和脚本，项目已关闭自动启动浏览器。
+
+| 用途 | 命令 | Chrome 加载的目录 |
+| --- | --- | --- |
+| 开发和热更新 | `pnpm dev` | `.output/chrome-mv3-dev/` |
+| 试装生产版 | `pnpm build` | `.output/chrome-mv3/` 或 ZIP 解压出的 `uni-law/` |
+
+开发版需要 `tabs`、`scripting` 和本地开发服务器访问权限。生产版只申请 `storage`，内容脚本仅匹配智慧法治平台。请在同一浏览器配置中只启用一份 UniLaw。修改清单或入口后，可在扩展管理页点击「重新加载」并刷新测试页。
 
 ## 按改动查找代码
 
 | 需要修改 | 从这里开始 |
 | --- | --- |
-| 域名、权限、脚本顺序和图标 | [清单](../manifest.json) 和 [icons](../icons/) |
-| 页面路由、文章编号和并发上限 | [shared/platform.js](../src/shared/platform.js) |
+| 扩展名称、权限、图标和版本 | [wxt.config.ts](../wxt.config.ts)、[public/icons](../public/icons/) 和 [package.json](../package.json) |
+| 注入环境、加载时机和后台入口 | [entrypoints](../src/entrypoints/) |
+| 域名、页面路由、文章编号和并发上限 | [shared/platform.js](../src/shared/platform.js) |
 | 网页主环境中的标题点击与链接捕获 | [page/capture.js](../src/page/capture.js) |
 | 页面入口、账号识别和消息通信 | [content/main.js](../src/content/main.js) 和 [runtime.js](../src/content/runtime.js) |
 | 列表、详情与积分页的网页控件 | [content/pages](../src/content/pages/) |
 | 任务启动与暂停、派发、积分和恢复 | [content/task](../src/content/task/) |
-| 面板显示、交互和历史弹窗 | [content/panel](../src/content/panel/) |
+| React 面板、表单和历史弹窗 | [Panel.jsx](../src/content/panel/Panel.jsx)、[Settings.jsx](../src/content/panel/Settings.jsx) 和 [History.jsx](../src/content/panel/History.jsx) |
 | 后台消息分发与三类命令 | [background/worker.js](../src/background/worker.js) 和 [commands](../src/background/commands/) |
 | 会话、持久化与历史归档 | [session.js](../src/background/session.js)、[storage.js](../src/background/storage.js) 和 [progress.js](../src/background/progress.js) |
 
-新增脚本前请查看[架构说明](architecture.md)，核对运行环境、依赖顺序和恢复流程。新增选项时，检查暂停、继续和切换栏目后能否保留本次选择。
+新增脚本前请查看[架构说明](architecture.md)，核对运行环境、模块依赖和恢复流程。新增选项时，检查暂停、继续和切换栏目后能否保留本次选择。
 
 ## 验证改动
 
-使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2。首次开发或锁文件更新后运行 `pnpm install --frozen-lockfile`。日常检查运行以下命令。
+锁文件更新后重新执行 `pnpm install --frozen-lockfile`。日常检查运行以下命令。
 
 ```sh
 pnpm typecheck
@@ -43,22 +56,22 @@ pnpm test
 
 ## 打包与提交前检查
 
-改动涉及清单、脚本或图标时，生成安装包并用 Chromium 验证重启恢复。
+改动涉及清单、脚本或图标时，生成安装包并用 Chromium 验证面板交互和重启恢复。
 
 ```sh
 pnpm build
 pnpm test:e2e
 ```
 
-[打包脚本](../scripts/package.mjs) 按清单版本生成 `dist/uni-law-<版本号>.zip`，逐个文件校验 CRC32 后才替换已有安装包。JSZip 仅用于开发，不会打入扩展。解压后，选择其中的 `uni-law` 文件夹试装。
+WXT 从 `package.json` 读取版本并生成 `.output/chrome-mv3/manifest.json`。[打包脚本](../scripts/package.mjs) 根据生成的清单收集脚本、图标和许可，写入 `dist/uni-law-<版本号>.zip`，逐个文件校验 CRC32 后才替换同名安装包。JSZip 仅用于开发。
 
-`dist/` 和 `node_modules/` 已由 Git 忽略。界面变化时，请同步更新 [README](../README.md)、[使用指南](usage.md)和[界面截图](screenshots/)。所有示例均使用模拟数据。
+`.wxt/`、`.output/`、`dist/` 和 `node_modules/` 已由 Git 忽略。界面变化时，请同步更新 [README](../README.md)、[使用指南](usage.md)和[界面截图](screenshots/)。所有示例均使用模拟数据。
 
 提交前，运行 `git status --short` 核对改动范围。若新增权限或扩大域名范围，请在 PR 的 `Summary` 中说明原因。在 `How did you test this change?` 中分别说明离线测试和浏览器实测结果，注明未验证的场景。
 
 ## GitHub 自动检查与发布
 
-[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 依次执行类型检查、单元测试、集成测试、打包和 Chromium 重启测试。任一步失败都会阻止后续发布。浏览器测试失败时可在运行页下载截图和日志。
+[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 依次执行类型检查、单元测试、集成测试、打包和 Chromium 端到端测试。任一步失败都会阻止后续发布。浏览器测试失败时可在运行页下载截图和日志。
 
 | 触发方式 | 检查通过后 |
 | --- | --- |
@@ -68,6 +81,6 @@ pnpm test:e2e
 
 ### 准备新版本
 
-1. 通过 PR 更新 [manifest.json](../manifest.json) 的 `version`，合入 `main` 后确认检查通过。
-2. 打开 [Actions](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) → **Run workflow**，选择 `main`，填写清单中的版本号（不含 `v`）。分支或版本不符、构建期间 `main` 有新提交时，工作流会停止。已有同名标签或 Release（含草稿）时会跳过创建。
+1. 通过 PR 更新 [package.json](../package.json) 的 `version`，合入 `main` 后确认检查通过。
+2. 打开 [Actions](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) → **Run workflow**，选择 `main`，填写相同版本号（不含 `v`）。分支或版本不符、构建期间 `main` 有新提交时，工作流会停止。已有同名标签或 Release（含草稿）时会跳过创建。
 3. 从运行摘要或 [Releases](https://github.com/mynameishongyu/uni-law/releases) 打开草稿，补充中文更新说明，核对目标提交和附件，下载试装。确认无误后由维护者点击 **Publish release**。正式发布后，标签和附件会锁定。

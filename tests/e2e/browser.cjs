@@ -1,13 +1,15 @@
 'use strict';
 
 const assert = require('node:assert/strict');
-const { mkdirSync, readFileSync, writeFileSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 const JSZip = require('jszip');
 const { chromium } = require('playwright');
 const root = join(__dirname, '../..');
-const manifest = require('../../manifest.json');
+const output = join(root, '.output/chrome-mv3');
+const manifest = require(join(output, 'manifest.json'));
 const base = new URL('.', manifest.content_scripts[0].matches[0]).href;
 const fixture = join(__dirname, 'fixtures/list.html');
 
@@ -21,8 +23,8 @@ async function unpack(directory) {
     const dest = join(directory, entry.name);
     mkdirSync(dirname(dest), { recursive: true });
     const bytes = await entry.async('nodebuffer');
-    const source = join(root, entry.name.slice('uni-law/'.length));
-    assert.ok(bytes.equals(readFileSync(source)), entry.name + ' 与源码不一致，请先运行 pnpm build');
+    const source = join(entry.name === 'uni-law/LICENSE' ? root : output, entry.name.slice('uni-law/'.length));
+    assert.ok(bytes.equals(readFileSync(source)), entry.name + ' 与当前构建不一致，请先运行 pnpm build');
     writeFileSync(dest, bytes);
   }
 }
@@ -41,15 +43,32 @@ async function until(description, check) {
 async function panel(context, page, log) {
   const cdp = await context.newCDPSession(page);
   const tree = async () => (await cdp.send('Accessibility.getFullAXTree')).nodes;
+  async function find(role, name) {
+    return until('找到控件 ' + (name || role), async () =>
+      (await tree()).find(node => node.role.value === role && (!name || node.name?.value === name) &&
+        !node.properties?.some(p => p.name === 'disabled' && p.value.value))
+    );
+  }
+  async function focus(role, name) {
+    const node = await find(role, name);
+    await cdp.send('DOM.focus', { backendNodeId: node.backendDOMNodeId });
+  }
   return {
-    async press(name) {
+    async press(name, role = 'button') {
       log.push('操作 ' + name);
-      const button = await until('可操作按钮「' + name + '」', async () =>
-        (await tree()).find(node => node.role.value === 'button' && node.name?.value === name &&
-          !node.properties.some(p => p.name === 'disabled' && p.value.value))
-      );
-      await cdp.send('DOM.focus', { backendNodeId: button.backendDOMNodeId });
+      await focus(role, name);
       await page.keyboard.press('Space');
+    },
+    async setTarget(value) {
+      log.push('设置目标 ' + value);
+      await focus('textbox');
+      await page.keyboard.press('ControlOrMeta+a');
+      await page.keyboard.press('Backspace');
+      if (value) await page.keyboard.insertText(value);
+    },
+    async checked(name) {
+      const node = await find('switch', name);
+      return node.properties.find(p => p.name === 'checked')?.value.value === 'true';
     },
     async expectText(text) {
       log.push('检查 ' + text);
@@ -76,8 +95,13 @@ async function runBrowser(directory, phase, log, scenario) {
   const page = context.pages()[0];
   try {
     log.push(phase);
+    const errors = [];
     context.on('console', msg => log.push(msg.type() + ' ' + msg.text()));
-    context.on('weberror', error => log.push(String(error.error())));
+    context.on('weberror', event => {
+      const error = event.error();
+      errors.push(error.message);
+      log.push(error.stack || error.message);
+    });
     const opened = [];
     context.on('page', tab => {
       opened.push(tab);
@@ -87,6 +111,7 @@ async function runBrowser(directory, phase, log, scenario) {
     await page.route(base, route => route.fulfill({ path: fixture, contentType: 'text/html; charset=utf-8' }));
     await page.goto(base + '#/publicityPage/more/index?columnTwo=offline');
     await scenario(page, await panel(context, page, log), opened);
+    assert.deepEqual(errors, [], '浏览器中出现未捕获异常');
   } catch (error) {
     mkdirSync('test-results', { recursive: true });
     await page.screenshot({ path: 'test-results/' + phase + '.png', timeout: 5000 })
@@ -97,4 +122,22 @@ async function runBrowser(directory, phase, log, scenario) {
   }
 }
 
-module.exports = { unpack, until, runBrowser };
+async function withExtension(t, scenario) {
+  const directory = mkdtempSync(join(tmpdir(), 'uni-law-e2e-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const log = [];
+  let stage = 'unpack';
+  try {
+    await unpack(directory);
+    await scenario((phase, run) => {
+      stage = phase;
+      return runBrowser(directory, phase, log, run);
+    });
+  } catch (error) {
+    mkdirSync('test-results', { recursive: true });
+    writeFileSync('test-results/' + stage + '.log', [...log, error.stack].join('\n'));
+    throw error;
+  }
+}
+
+module.exports = { until, withExtension };

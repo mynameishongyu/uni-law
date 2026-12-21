@@ -1,17 +1,20 @@
-'use strict';
+import { platform } from '../../shared/platform.js';
+import { goals } from './goals.js';
+import { createNavigation } from './navigation.js';
+import { createStep } from './step.js';
 
 // 定时器只属于当前文档。后台负责持久化进度，接管时必须先核对原列表。
-globalThis.UniLaw.createRunner = function createRunner({ render, repaint }) {
-  const { platform, list, runtime, goals, createNavigation, createStep, recovery } = globalThis.UniLaw;
+export function createRunner(services, { render, repaint }) {
+  const { list, runtime, recovery } = services;
   const { LIST } = platform;
   const { snapshot } = list;
   const { request } = runtime;
-  const nav = createNavigation({ pause, stop, finish });
+  const nav = createNavigation(services, { pause, stop, finish });
   const { samePage, changedColumn, incomplete, bindPage } = nav;
   let task = null;
   let notice = '',
     inputError = false;
-  const step = createStep({ nav, pause, stop, finish, scheduleNext, repaint, owns: t => task === t });
+  const step = createStep(services, { nav, pause, stop, finish, scheduleNext, repaint, owns: t => task === t });
 
   function reset(message = '') {
     if (task) stop(message);
@@ -230,4 +233,4 @@ globalThis.UniLaw.createRunner = function createRunner({ render, repaint }) {
     isActive: () => Boolean(task && task.mode !== 'done'),
     state: () => ({ task, notice, inputError }),
   };
-};
+}

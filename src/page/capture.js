@@ -1,6 +1,5 @@
 // 仅解析本次标题点击。优先读取真实链接，事件型标题兼容异步 window.open。
-(() => {
-  'use strict';
+export function installCapture() {
   const list = '#/publicityPage/more/';
   const detail = '#/publicity/operationsManagement/review/index?';
   const attr = 'data-uni-law-destination';
@@ -69,4 +68,4 @@
       clicking = false;
     } catch { finish(); }
   }, true);
-})();
+}

@@ -1,7 +1,5 @@
-'use strict';
-
-globalThis.UniLaw.detail = (() => {
-  const { text, shown, spinning, disabled, request } = globalThis.UniLaw.runtime;
+export function createDetail(runtime) {
+  const { text, shown, spinning, disabled, request } = runtime;
   let detail = null;
   const button = '.review-content-bottom-item';
   const active = b => Boolean(b?.classList.contains('review-content-bottom-item-active'));
@@ -124,4 +122,4 @@ globalThis.UniLaw.detail = (() => {
   }
 
   return { enter, tick, leave, confirmClose };
-})();
+}

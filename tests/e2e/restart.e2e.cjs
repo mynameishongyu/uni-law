@@ -2,18 +2,11 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdirSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { join } = require('node:path');
-const { unpack, until, runBrowser } = require('./browser.cjs');
+const { until, withExtension } = require('./browser.cjs');
 
 test('浏览器重启后保留暂停进度，定位原页，未收到回执的文章不重复打开', async t => {
-  const directory = mkdtempSync(join(tmpdir(), 'uni-law-e2e-'));
-  t.after(() => rmSync(directory, { recursive: true, force: true }));
-  const log = [];
-  try {
-    await unpack(directory);
-    await runBrowser(directory, 'before-restart', log, async (page, panel, opened) => {
+  await withExtension(t, async runBrowser => {
+    await runBrowser('before-restart', async (page, panel, opened) => {
       await page.getByText('2', { exact: true }).click();
       await panel.press('开启自动化');
       await panel.expectText('本页待处理 0 篇 · 后台 1 篇');
@@ -29,7 +22,7 @@ test('浏览器重启后保留暂停进度，定位原页，未收到回执的�
       }));
     });
 
-    await runBrowser(directory, 'after-restart', log, async (page, panel, opened) => {
+    await runBrowser('after-restart', async (page, panel, opened) => {
       const current = page.locator('.ant-pagination-item-active');
       await panel.expectText('已暂停');
       assert.equal(await current.textContent(), '1');
@@ -39,9 +32,5 @@ test('浏览器重启后保留暂停进度，定位原页，未收到回执的�
       assert.equal(await current.textContent(), '2');
       assert.equal(opened.length, 0, '中断前已经派发的文章不能再次打开');
     });
-  } catch (error) {
-    mkdirSync('test-results', { recursive: true });
-    writeFileSync('test-results/browser.log', [...log, error.stack].join('\n'));
-    throw error;
-  }
+  });
 });

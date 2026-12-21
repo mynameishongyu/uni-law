@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://github.com/mynameishongyu/uni-law"><img src="icons/icon-128.png" width="64" height="64" valign="middle" alt="UniLaw 猫头鹰图标"></a> UniLaw
+  <a href="https://github.com/mynameishongyu/uni-law"><img src="public/icons/icon-128.png" width="64" height="64" valign="middle" alt="UniLaw 猫头鹰图标"></a> UniLaw
 </h1>
 
 <p align="center">
@@ -8,7 +8,7 @@
   <a href="https://github.com/mynameishongyu/uni-law/releases/latest"><img src="https://img.shields.io/github/v/release/mynameishongyu/uni-law?label=%E7%89%88%E6%9C%AC&amp;color=2276ac" alt="最新正式版"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00786d" alt="MIT 许可证"></a>
   <a href="#安装"><img src="https://img.shields.io/badge/Chrome-4285F4?logo=googlechrome&amp;logoColor=white" alt="适用于 Chrome"></a>
-  <a href="manifest.json"><img src="https://img.shields.io/badge/Manifest-V3-27465e" alt="Manifest V3"></a>
+  <a href="wxt.config.ts"><img src="https://img.shields.io/badge/Manifest-V3-27465e" alt="Manifest V3"></a>
 </p>
 
 <p align="center">
@@ -154,8 +154,10 @@
 
 ## 参与贡献
 
-扩展无需构建即可加载。请先阅读[贡献指南](CONTRIBUTING.md)。[开发指南](docs/development.md)提供代码索引和打包步骤，[架构说明](docs/architecture.md)介绍任务如何恢复，[测试指南](docs/testing.md)介绍如何本地复现 PR 检查。
+UniLaw 使用 WXT 和 Vite 构建扩展，使用 React 开发页面内的面板。从源码开发时，按[开发指南](docs/development.md#本地开发)运行 `pnpm dev`，在 Chrome 中加载 `.output/chrome-mv3-dev/`。安装发布版只需解压 ZIP。
+
+[架构说明](docs/architecture.md)介绍任务如何恢复，[测试指南](docs/testing.md)介绍如何本地复现 PR 检查。提交前请阅读[贡献指南](CONTRIBUTING.md)。
 
 ## 开源许可
 
-UniLaw 采用 [MIT 许可证](LICENSE)。面板使用的 Lucide 图标保留[原许可声明](icons/LUCIDE-LICENSE.txt)。
+UniLaw 采用 [MIT 许可证](LICENSE)。安装包保留了 [Lucide 图标](public/icons/LUCIDE-LICENSE.txt)和 [React、React DOM](public/REACT-LICENSE.txt) 的许可声明。

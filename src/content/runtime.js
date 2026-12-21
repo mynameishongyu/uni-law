@@ -1,6 +1,4 @@
-'use strict';
-
-globalThis.UniLaw.runtime = (() => {
+export function createRuntime() {
   const text = e => (e?.innerText ?? e?.textContent ?? '').trim();
   const visible = e => Boolean(e?.getClientRects().length) && getComputedStyle(e).visibility !== 'hidden';
   const shown = selector => [...document.querySelectorAll(selector)].filter(visible);
@@ -56,4 +54,4 @@ globalThis.UniLaw.runtime = (() => {
   }
 
   return { text, visible, shown, disabled, typing, spinning, compact, request, account };
-})();
+}

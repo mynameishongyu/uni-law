@@ -1,8 +1,9 @@
-'use strict';
+import { platform } from '../../shared/platform.js';
+import { goals } from './goals.js';
 
 // 单次推进只负责在当前快照上决定下一步。异步回执需区分任务归属和本轮是否仍在运行。
-globalThis.UniLaw.createStep = function createStep({ nav, pause, stop, finish, scheduleNext, repaint, owns }) {
-  const { platform, list, runtime, goals, recovery } = globalThis.UniLaw;
+export function createStep(services, { nav, pause, stop, finish, scheduleNext, repaint, owns }) {
+  const { list, runtime, recovery } = services;
   const { detailId, maxPending } = platform;
   const { snapshot, name, getTarget } = list;
   const { typing, request } = runtime;
@@ -181,4 +182,4 @@ globalThis.UniLaw.createStep = function createStep({ nav, pause, stop, finish, s
   }
 
   return step;
-};
+}

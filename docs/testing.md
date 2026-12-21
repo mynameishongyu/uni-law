@@ -6,12 +6,12 @@
 
 | 改动 | 检查命令 | 重点 |
 | --- | --- | --- |
-| JS 接口、DOM 和存储结构 | `pnpm typecheck` | 用 TypeScript 检查 [src](../src/) 下的 JavaScript 和类型声明，不生成运行文件。 |
+| JS 接口、React 组件和 WXT 配置 | `pnpm typecheck` | 先执行 `wxt prepare` 生成类型，再用 `tsc --noEmit` 检查 [src](../src/) 和 [wxt.config.ts](../wxt.config.ts)。 |
 | 计分和面板状态 | `pnpm test:unit` | [单元测试](../tests/unit/) 在没有 DOM 和 Chrome API 的环境中验证基线、日期、待办数量和面板文案。 |
 | 消息、任务、页面切换和打包 | `pnpm test:integration` | [集成测试](../tests/integration/) 验证脚本加载、详情页归属、进度恢复、导航和 ZIP 内容。 |
-| 浏览器重启和持久化 | `pnpm build` 后运行 `pnpm test:e2e` | [浏览器测试](../tests/e2e/restart.e2e.cjs) 在真实 Chromium 中加载解压后的安装包。 |
+| 安装包、面板交互和持久化 | `pnpm build` 后运行 `pnpm test:e2e` | [清单测试](../tests/e2e/manifest.e2e.cjs)核对版本、权限、站点范围和脚本入口。Chromium 加载解压后的生产包，验证[面板操作](../tests/e2e/panel.e2e.cjs)和[重启恢复](../tests/e2e/restart.e2e.cjs)。 |
 
-`pnpm test` 一次运行单元和集成测试。[测试辅助代码](../tests/helpers/extension.cjs) 按清单顺序加载隔离脚本，按 `importScripts` 加载后台模块。模拟 worker 重启时保留会话和本地存储，模拟浏览器重启时只保留本地存储。修复缺陷时，优先在能复现问题的最小范围内补测试。
+`pnpm test` 一次运行单元和集成测试。[测试辅助代码](../tests/helpers/extension.cjs)直接导入页面和后台模块，为每个用例提供独立的浏览器 API、事件和存储。模拟 worker 重启时保留会话和本地存储，模拟浏览器重启时只保留本地存储。修复缺陷时，优先在能复现问题的最小范围内补测试。
 
 ## 本地复现 PR 检查
 
@@ -24,7 +24,11 @@ pnpm build
 pnpm test:e2e
 ```
 
-[打包脚本](../scripts/package.mjs) 将运行文件写入 `dist/uni-law-<版本号>.zip`，校验后替换同名文件。改动源码后要重新打包，浏览器测试会检查包内文件与当前源码是否一致。
+[打包脚本](../scripts/package.mjs)将 WXT 生产构建和许可写入 `dist/uni-law-<版本号>.zip`，校验后替换同名文件。改动源码后要重新运行 `pnpm build`。浏览器测试将 ZIP 内的文件逐一与 `.output/chrome-mv3/` 和项目许可证比对。
+
+## 面板交互
+
+测试通过 Chromium 无障碍树定位封闭 Shadow DOM 中的按钮，用键盘操作面板。用例覆盖折叠与展开、无效积分目标、手动选择栏目范围、跳过已读文章，以及取消和确认清空历史。另一条用例模拟平台阻止点击冒泡，验证手动翻页后任务停止，已打开的详情页仍然保留。
 
 ## 浏览器重启测试验证了什么
 
@@ -33,7 +37,11 @@ pnpm test:e2e
 3. 使用同一份配置重启 Chromium，重新打开列表。页面默认在第 1 页，面板仍显示「已暂停」。
 4. 点击「继续任务」，确认回到第 2 页、显示一篇未确认、没有重复打开详情页。
 
-测试通过无障碍树定位封闭 Shadow DOM 中的按钮，用键盘操作面板。测试结束后删除临时浏览器配置。若浏览器用例失败，查看 `test-results/browser.log` 和对应阶段的截图。PR 运行页的 **Artifacts** 会保留 `browser-diagnostics` 7 天。浏览器启动前失败时可能只有日志。
+测试结束后删除临时浏览器配置。用例失败时，查看 `test-results/` 下同名的日志和截图，例如 `after-restart.log` 和 `after-restart.png`。PR 运行页的 **Artifacts** 会保留 `browser-diagnostics` 7 天。浏览器启动前失败时可能只有日志。
+
+## 旧版本升级回归
+
+改动后台入口或进度格式时，在单独的测试配置中用旧安装包完成上述前两步。将新包解压到原路径，按[更新扩展](usage.md#更新扩展)重新加载，确认后台脚本来自新包，再按第 3、4 步核对暂停位置、历史和未确认篇数。保留同一个浏览器配置和扩展安装路径，避免切换到另一份本地存储。
 
 ## 需要在授权测试环境复查的情况
 

@@ -1,58 +1,67 @@
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
-const { webcrypto } = require('node:crypto');
-const manifest = require('../../manifest.json');
-// 相对于清单的匹配路径解析站点目录，不对通配符做字符串替换。
-const appBase = new URL('.', manifest.content_scripts[0].matches[0]).href;
+const { afterEach } = require('node:test');
+const { platform, MATCH } = require('../../src/shared/platform.js');
+const { startContent, createPageServices } = require('../../src/content/main.js');
+const { startWorker } = require('../../src/background/worker.js');
+const { goals } = require('../../src/content/task/goals.js');
+const { createRunner } = require('../../src/content/task/runner.js');
+const { createNavigation } = require('../../src/content/task/navigation.js');
+const appBase = new URL('.', MATCH).href;
 
-const root = path.resolve(__dirname, '../..');
-const read = file => fs.readFileSync(path.join(root, file), 'utf8');
-
-function run(ctx, file) {
-  vm.runInContext(read(file), ctx, { filename: file });
+// 每个测试文件由 node:test 隔离。用例结束后归还当前进程的浏览器全局对象。
+const globals = new Map();
+function provide(name, value) {
+  if (!globals.has(name)) globals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+  Object.defineProperty(globalThis, name, { configurable: true, value });
 }
 
-// 纯业务模块在没有 DOM、网络和 chrome API 的环境中运行。
-function model(...files) {
-  const ctx = vm.createContext({ UniLaw: {} });
-  for (const file of files) run(ctx, file);
-  return ctx.UniLaw;
-}
+afterEach(() => {
+  for (const [name, descriptor] of globals) {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else delete globalThis[name];
+  }
+  globals.clear();
+});
 
-// 用清单里的实际顺序执行脚本。每次测试都创建独立的文档和命名空间。
-function content(hash = '#/other') {
+function content(hash = '#/other', createPanel = () => { throw new Error('非列表页不能创建面板'); }) {
   const url = new URL(hash, appBase);
   const events = {};
-  const receive = (name, fn) => {
-    events[name] = fn;
-  };
-  const ctx = vm.createContext({
-    URL,
-    URLSearchParams,
-    console,
-    crypto: webcrypto,
-    TextEncoder,
-    location: url,
-    clearTimeout,
-    setTimeout,
-    chrome: {
-      runtime: {
-        getManifest: () => manifest,
-        onMessage: { addListener: fn => receive('message', fn) },
-        sendMessage: async () => false,
+  provide('location', url);
+  provide('document', { hidden: false, querySelectorAll: () => [] });
+  provide('window', {});
+  provide('chrome', {
+    runtime: {
+      id: 'test',
+      getManifest: () => ({ name: 'UniLaw' }),
+      onMessage: {
+        addListener: fn => { events.message = fn; },
+        removeListener: () => { delete events.message; },
       },
+      sendMessage: async () => false,
     },
-    document: { hidden: false, addEventListener: receive, querySelectorAll: () => [] },
-    window: { addEventListener: receive },
-    setInterval: fn => receive('tick', fn),
   });
-  for (const entry of manifest.content_scripts) {
-    if (entry.world !== 'MAIN') for (const file of entry.js) run(ctx, file);
-  }
-  return { app: ctx.UniLaw, events, url };
+  const ctx = {
+    addEventListener: (_, name, fn) => { events[name] = fn; },
+    onInvalidated: fn => {
+      events.dispose = () => {
+        ctx.isInvalid = true;
+        fn();
+      };
+    },
+    setInterval: fn => { events.tick = fn; },
+    setTimeout,
+  };
+  const services = createPageServices();
+  const app = {
+    ...services,
+    platform,
+    goals,
+    createRunner: hooks => createRunner(services, hooks),
+    createNavigation: hooks => createNavigation(services, hooks),
+  };
+  startContent(ctx, createPanel, services);
+  return { app, events, url };
 }
 
 function memoryStorage() {
@@ -72,7 +81,6 @@ function memoryStorage() {
 }
 
 function worker(local = memoryStorage(), session = memoryStorage()) {
-  const source = manifest.background.service_worker;
   const listeners = {};
   const event = name => ({
     addListener: fn => {
@@ -86,20 +94,9 @@ function worker(local = memoryStorage(), session = memoryStorage()) {
     onRemoved: event('removed'),
   };
   const chrome = { runtime: { id: 'test', onMessage: event('request') }, storage: { session, local }, tabs };
-  const ctx = vm.createContext({
-    chrome,
-    crypto: webcrypto,
-    TextEncoder,
-    console,
-    URL,
-    URLSearchParams,
-    importScripts(...files) {
-      for (const file of files) run(ctx, path.join(path.dirname(source), file));
-    },
-  });
-  run(ctx, source);
+  startWorker(chrome);
   const send = (msg, sender) => new Promise(resolve => listeners.request(msg, sender, resolve));
-  return { app: ctx.UniLaw, tabs, listeners, send, local, session };
+  return { app: { platform }, tabs, listeners, send, local, session };
 }
 
-module.exports = { manifest, appBase, read, model, content, worker };
+module.exports = { appBase, content, worker };

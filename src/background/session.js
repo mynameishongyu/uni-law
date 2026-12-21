@@ -1,8 +1,7 @@
-'use strict';
-
-globalThis.UniLaw.session = (() => {
+/** @param {typeof chrome} api */
+export function createSession(api, storage) {
   // 每个列表文档只拥有自己的任务和后台页。会话存储可跨 service worker 休眠保留。
-  const { store, jobKey, childKey, get, put, entries, active, write } = globalThis.UniLaw.storage;
+  const { store, jobKey, childKey, get, put, entries, active, write } = storage;
 
   // 创建、认领、回收和统计串行提交，避免新页先于所有权记录到达或重复结算。
   let tail = Promise.resolve();
@@ -45,7 +44,7 @@ globalThis.UniLaw.session = (() => {
   // 列表是唯一开关。每次操作前询问原文档，切换栏目、暂停或列表消失时不再执行。
   async function gate(owner, job, score = false) {
     try {
-      const mode = await chrome.tabs.sendMessage(
+      const mode = await api.tabs.sendMessage(
         owner,
         { kind: 'authorize', run: job.run, score },
         { documentId: job.document }
@@ -58,4 +57,4 @@ globalThis.UniLaw.session = (() => {
   }
 
   return { ordered, afterWrites, children, stop, settle, gate };
-})();
+}

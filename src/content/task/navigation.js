@@ -1,8 +1,5 @@
-'use strict';
-
 // 一次只推进一个页面或栏目。等待目标列表稳定后才重置游标。
-globalThis.UniLaw.createNavigation = function createNavigation({ pause, stop, finish }) {
-  const { list, runtime } = globalThis.UniLaw;
+export function createNavigation({ list, runtime }, { pause, stop, finish }) {
   const { disabled, visible, spinning } = runtime;
   const { gotoPage, menu: readMenu, queryButton, matchesBreadcrumb } = list;
 
@@ -231,4 +228,4 @@ globalThis.UniLaw.createNavigation = function createNavigation({ pause, stop, fi
   }
 
   return { samePage, changedColumn, incomplete, bindPage, transition, waitColumn, identifyColumn, advance };
-};
+}

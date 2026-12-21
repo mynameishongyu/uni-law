@@ -6,7 +6,7 @@ UniLaw 是一款用于智慧法治平台自动验收的 Chrome 扩展。它从�
 
 ## 安装扩展
 
-1. 从 [发布页](https://github.com/mynameishongyu/uni-law/releases/latest) 下载附件中以 `uni-law-` 开头的 ZIP 安装包（例如 `uni-law-1.0.1.zip`）。解压后，找到直接包含 `manifest.json` 的 `uni-law` 文件夹。已有源码时可用项目根目录。
+1. 从[发布页](https://github.com/mynameishongyu/uni-law/releases/latest)下载附件中以 `uni-law-` 开头的 ZIP 安装包。解压后，找到直接包含 `manifest.json` 的 `uni-law` 文件夹。从源码安装时，按[开发指南](development.md#本地开发)构建后选择 `.output/chrome-mv3/`。
 2. 在 Chrome 地址栏输入 `chrome://extensions/`，按回车，打开右上角的 **「开发者模式」**。
 3. 点击左上角的 **「加载未打包的扩展程序」**（部分版本显示「加载已解压的扩展程序」），选择第 1 步的文件夹。
 

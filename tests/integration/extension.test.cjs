@@ -2,31 +2,30 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const vm = require('node:vm');
-const { manifest, appBase: base, read, content, worker } = require('../helpers/extension.cjs');
+const { appBase: base, content, worker } = require('../helpers/extension.cjs');
 
-test('清单中的脚本、图标与后台入口可独立加载', () => {
-  assert.deepEqual(manifest.permissions, ['storage']);
-  const [bridge, isolated] = manifest.content_scripts;
-  assert.equal(bridge.world, 'MAIN');
-  assert.equal(bridge.run_at, 'document_start');
-  assert.deepEqual(bridge.matches, isolated.matches);
-  assert.deepEqual(bridge.matches, [base + '*']);
-  assert.notEqual(isolated.world, 'MAIN');
-  const ctx = vm.createContext({ document: { addEventListener() {} } });
-  for (const file of bridge.js) vm.runInContext(read(file), ctx);
-  assert.equal(ctx.UniLaw, undefined);
-  for (const file of new Set([
-    ...Object.values(manifest.icons),
-    ...Object.values(manifest.action.default_icon),
-  ])) {
-    assert.ok(read(file).length);
-  }
+test('内容脚本和后台可独立启动，扩展失效时移除消息监听', () => {
   const { events, app } = content();
   assert.equal(typeof events.tick, 'function');
-  assert.equal(typeof app.createPanel, 'function');
+  assert.equal(typeof events.message, 'function');
   assert.equal(typeof app.points.queryScore, 'function');
   assert.equal(typeof worker().listeners.request, 'function');
+  events.dispose();
+  assert.equal(events.message, undefined);
+});
+
+test('后台连接尚未完成时重载扩展，卸载后的面板不会被旧请求重新创建', async () => {
+  const calls = [];
+  const { events } = content('#/publicityPage/more/index', () => {
+    calls.push('mount');
+    return { draw: () => calls.push('draw'), destroy: () => calls.push('destroy') };
+  });
+  // 旧脚本的 Chrome API 随扩展重载一起失效。
+  chrome.runtime = undefined;
+  events.dispose();
+  events.tick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, ['mount', 'draw', 'destroy']);
 });
 
 test('只接受同站点、单一文章编号的详情地址', () => {
@@ -79,8 +78,8 @@ test('后台拒绝外部消息和非顶层页面的任务请求', async () => {
 });
 
 test('标签被接管后停止自动关闭，同一记录只结算一次', async () => {
-  const { app, tabs, listeners, send } = worker();
-  const { platform, storage } = app;
+  const { app, tabs, listeners, send, session } = worker();
+  const { platform } = app;
   const sender = {
     frameId: 0,
     id: 'test',
@@ -102,5 +101,5 @@ test('标签被接管后停止自动关闭，同一记录只结算一次', async
   assert.equal(result.pending, 0);
   assert.equal(result.confirmed, 0);
   assert.equal(result.records.length, 1);
-  assert.equal(await storage.get(storage.childKey(2)), undefined);
+  assert.equal((await session.get('child:2'))['child:2'], undefined);
 });

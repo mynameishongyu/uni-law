@@ -1,16 +1,28 @@
-'use strict';
+import { platform } from '../shared/platform.js';
+import { createRuntime } from './runtime.js';
+import { createList } from './pages/list.js';
+import { createDetail } from './pages/detail.js';
+import { createPoints } from './pages/points.js';
+import { createRecovery } from './task/recovery.js';
+import { createRunner } from './task/runner.js';
 
-// 内容脚本入口。只有列表页会创建面板，同一文档内切换路由时复用该面板。
-(() => {
-  const { platform, runtime, list, detail, points, createRunner, createPanel } = globalThis.UniLaw;
+export function createPageServices() {
+  const runtime = createRuntime();
+  const list = createList(runtime);
+  return { runtime, list, detail: createDetail(runtime), points: createPoints(runtime), recovery: createRecovery(list) };
+}
+
+// 每个文档拥有独立的任务和页面状态，只有进入列表时才挂载面板。
+export function startContent(ctx, createPanel, services = createPageServices()) {
+  const { runtime, list, detail, points } = services;
   const { LIST, DETAIL, POINTS } = platform;
   const { request } = runtime;
-  const runner = createRunner({ render, repaint });
+  const runner = createRunner(services, { render, repaint });
   let route = '',
     ui = null,
     connection = null;
 
-  chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  const onMessage = (msg, _sender, reply) => {
     if (msg.kind === 'query-points') {
       points
         .queryScore({ kind: msg.mode, range: msg.range, scope: msg.scope })
@@ -19,6 +31,17 @@
     }
     if (msg.kind === 'authorize') reply(connection?.ready ? runner.authorize(msg.run, msg.score) : 'paused');
     if (msg.kind === 'confirm-close') reply(detail.confirmClose(msg.url));
+  };
+  chrome.runtime.onMessage.addListener(onMessage);
+  ctx.onInvalidated(() => {
+    // 热更新或扩展重载后，旧请求仍可能完成，不能再向已卸载的 React 根节点绘制。
+    connection = null;
+    route = '';
+    runner.suspend();
+    detail.leave();
+    ui?.destroy();
+    ui = null;
+    if (chrome.runtime?.id) chrome.runtime.onMessage.removeListener(onMessage);
   });
 
   function leave(message, suspending = false) {
@@ -54,7 +77,7 @@
       link.temporary = data?.temporary;
       if (data?.saved) ui.restore(runner.restore(data, account));
       if (!link.ready)
-        setTimeout(() => {
+        ctx.setTimeout(() => {
           if (connection === link) connection = null;
         }, 5000);
       render();
@@ -74,10 +97,10 @@
     if (route.startsWith(DETAIL)) detail.enter();
   }
 
-  function controlTask(expected) {
+  function controlTask(expected, settings) {
     syncRoute();
     if (route.startsWith(LIST) && connection?.ready && connection.account === runtime.account())
-      runner.control(expected, ui.settings());
+      runner.control(expected, settings);
     render();
   }
 
@@ -94,6 +117,7 @@
   }
 
   function render() {
+    if (ctx.isInvalid) return;
     syncRoute();
     if (route.startsWith(LIST)) {
       ui ??= createPanel(chrome.runtime.getManifest(), {
@@ -113,10 +137,11 @@
     }
   }
 
-  document.addEventListener('visibilitychange', () => {
+  ctx.addEventListener(document, 'visibilitychange', () => {
     if (!document.hidden) detail.leave();
   });
-  document.addEventListener(
+  ctx.addEventListener(
+    document,
     'click',
     e => {
       if (!runner.isActive() || !e.isTrusted || !(e.target instanceof Element)) return;
@@ -127,13 +152,13 @@
       if (e.target.closest('.ant-pagination li:not(.ant-pagination-options)'))
         runner.stop('手动切换了页码，原任务已停止。');
     },
-    true
+    { capture: true }
   );
-  window.addEventListener('pagehide', () => leave('', true));
-  window.addEventListener('pageshow', render);
-  window.addEventListener('storage', render);
-  window.addEventListener('hashchange', render);
-  window.addEventListener('popstate', render);
+  ctx.addEventListener(window, 'pagehide', () => leave('', true));
+  ctx.addEventListener(window, 'pageshow', render);
+  ctx.addEventListener(window, 'storage', render);
+  ctx.addEventListener(window, 'hashchange', render);
+  ctx.addEventListener(window, 'popstate', render);
   render();
-  setInterval(render, 1000);
-})();
+  ctx.setInterval(render, 1000);
+}

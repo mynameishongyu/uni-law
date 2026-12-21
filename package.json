@@ -1,5 +1,7 @@
 {
   "name": "uni-law",
+  "version": "1.0.1",
+  "type": "module",
   "private": true,
   "license": "MIT",
   "packageManager": "pnpm@10.5.2",
@@ -8,8 +10,9 @@
     "pnpm": ">=10.5.2 <11"
   },
   "scripts": {
-    "build": "node scripts/package.mjs",
-    "typecheck": "tsc --noEmit",
+    "dev": "wxt -b chrome",
+    "build": "wxt build -b chrome && node scripts/package.mjs",
+    "typecheck": "wxt prepare && tsc --noEmit",
     "test": "node --test \"tests/unit/*.test.cjs\" \"tests/integration/*.test.cjs\"",
     "test:unit": "node --test \"tests/unit/*.test.cjs\"",
     "test:integration": "node --test \"tests/integration/*.test.cjs\"",
@@ -17,8 +20,18 @@
   },
   "devDependencies": {
     "@types/chrome": "0.3.10",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@wxt-dev/module-react": "1.2.2",
     "jszip": "3.10.2",
     "playwright": "1.66.1",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite": "8.4.5",
+    "wxt": "0.21.5"
+  },
+  "dependencies": {
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
   }
 }

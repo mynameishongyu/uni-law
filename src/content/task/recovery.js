@@ -1,7 +1,7 @@
-'use strict';
+import { platform } from '../../shared/platform.js';
+import { goals } from './goals.js';
 
-globalThis.UniLaw.recovery = (() => {
-  const { goals, platform, list } = globalThis.UniLaw;
+export function createRecovery(list) {
 
   // 只传输可重建进度的字段。派发和回执由后台记账，页面无权把它们回滚。
   const place = value => value && { section: value.section, label: value.label, key: value.key };
@@ -116,4 +116,4 @@ globalThis.UniLaw.recovery = (() => {
   }
 
   return { pack, restore, locate };
-})();
+}
