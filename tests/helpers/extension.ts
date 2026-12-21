@@ -127,10 +127,7 @@ function memoryStorage() {
   };
 }
 
-export function worker(
-  { local = memoryStorage(), indexedDB = new IDBFactory() } = {},
-  session = memoryStorage()
-) {
+export function worker({ indexedDB = new IDBFactory() } = {}, session = memoryStorage()) {
   const listeners: Record<string, Listener> = {};
   const event = (name: string) => ({
     addListener(fn: Listener) {
@@ -150,14 +147,14 @@ export function worker(
   };
   const api = {
     runtime: { id: 'test', onMessage: event('request') },
-    storage: { session, local },
+    storage: { session },
     tabs,
   } as unknown as typeof chrome;
-  const db = createDatabase(api.storage.local, { indexedDB, IDBKeyRange });
+  const db = createDatabase({ indexedDB, IDBKeyRange });
   onTestFinished(() => db.close());
-  startWorker(api, createStorage(api, db));
+  startWorker(api, createStorage(api.storage.session, db));
   const send = (msg: object, sender: object) =>
     // biome-ignore lint/suspicious/noExplicitAny: 模拟 Chrome 消息边界，测试也需要发送无效负载并断言拒绝结果。
     new Promise<any>(resolve => listeners.request!(msg, sender, resolve));
-  return { app: { platform }, tabs, listeners, send, db, indexedDB, local, session };
+  return { app: { platform }, tabs, listeners, send, db, indexedDB, session };
 }

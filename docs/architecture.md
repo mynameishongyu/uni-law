@@ -10,7 +10,7 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 | 扩展隔离环境（ISOLATED） | [assistant.content.ts](../src/entrypoints/assistant.content.ts) | 在 `document_idle` 启动[页面控制器](../src/content/controller.ts)，识别路由和账号，连接后台，按页面类型挂载面板或操作网页控件。 |
 | 后台 Service Worker | [background.ts](../src/entrypoints/background.ts) | [worker.ts](../src/background/worker.ts) 同步注册监听器，检查消息来源和文档，将请求交给对应命令。 |
 
-入口通过 ES 模块显式导入依赖。[platform.ts](../src/platform.ts) 定义站点与路由。[任务规则](../src/task/state.ts)统一并发上限。隔离环境和后台各有独立内存，通过扩展消息通信。生产构建保留旧版后台脚本地址 `src/background/worker.js`，兼容原目录升级。
+入口通过 ES 模块显式导入依赖。[platform.ts](../src/platform.ts) 定义站点与路由。[任务规则](../src/task/state.ts)统一并发上限。隔离环境和后台各有独立内存，通过扩展消息通信。WXT 生成后台入口，打包时从清单读取脚本路径。
 
 [mount.tsx](../src/panel/mount.tsx) 在封闭的 Shadow DOM 内挂载 React 和样式。[历史弹窗](../src/panel/components/history.tsx) 通过 Base UI 的 `DialogPortal` 指定容器。面板、悬浮提示和两层弹窗共用这个容器，避免把深色主题应用到平台页面。轮询时保留表单输入，切换账号或恢复存档时重建表单。离开列表后隐藏面板，扩展失效时卸载组件、字体和监听器。
 
@@ -20,7 +20,7 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 - [content](../src/content/) 负责监听、定时器和执行动作。[pages](../src/content/pages/) 操作真实控件。页面派发、点击和关闭前重新核对，异步回复必须仍属于原任务。
 - [panel](../src/panel/) 把任务状态转为展示数据，表单和弹窗保留在 React 内。通用组件由 shadcn CLI 管理。
 - [protocol.ts](../src/protocol.ts) 分开定义两个方向的请求与回复。后台向已登记的列表、详情和积分页发送指令时使用文档 ID，防止刷新后的新文档收到旧操作。
-- [background](../src/background/) 负责文章去重、归属、回执、存储和迁移。入站快照和持久化记录使用 [Valibot 规则](../src/types/archive.ts) 校验，未声明的字段不进入存档。无效的旧键保留在原位置。
+- [background](../src/background/) 负责文章去重、归属、回执和存储。入站快照和恢复的进度使用 [Valibot 规则](../src/types/archive.ts) 校验，未声明的字段不进入存档。进度损坏时阻止恢复，保留原记录。
 
 ## 从点击开始到收到回执
 
@@ -55,10 +55,9 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 
 持久化记录保留进度所需的文章编号。账号、列表地址与文章列表用摘要匹配。原始账号、文章标题、详情链接和浏览器文档 ID 不写入本地持久化记录。
 
-### 数据库与旧版升级
+### 数据库
 
 - `progress` 以账号和任务编号为主键，另建账号与列表摘要的联合索引。任务翻页或切换栏目时更新同一条记录。
 - `history` 按账号查询，按自增编号倒序保留最近 100 条。进度与对应的历史记录优先在同一事务内提交。暂停归档失败时单独写入暂停状态，仍失败时面板提示风险并每隔 5 秒重试。主动停止时若归档失败，后台单独尝试删除进度，避免误恢复。
-- 升级后首次打开数据库时，后台从 `chrome.storage.local` 导入旧版账号进度和历史，并在同一事务内把待清理的键记入 `migrations` 表。提交后才删除旧键。若清理中断，下次只重试删除，避免重新导入已经清空的历史。
 
 相关文档见[开发指南](development.md)和[测试指南](testing.md)。

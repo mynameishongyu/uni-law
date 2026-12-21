@@ -1,6 +1,17 @@
-import type { HistoryRow, SavedProgress } from './archive';
+import type { SavedProgress } from './archive';
 
-export type { Column, Goal, HistoryRow, ProgressSnapshot, SavedProgress } from './archive';
+export type { Column, Goal, ProgressSnapshot, SavedProgress } from './archive';
+
+export type HistoryRow = {
+  at: number;
+  page: string;
+  column: string;
+  status: string;
+  reason: string;
+  confirmed: number;
+  missed: number;
+};
+
 // 键前缀决定存储值的类型。这里只声明后台读写的数据，不向运行时注入代码。
 export interface StorageRecords {
   [key: `job:${string}`]: {

@@ -1,9 +1,8 @@
 import type { HistoryRow, Job, SavedProgress, StorageRecords } from '@/types/storage';
 import { createDatabase, historyLimit } from './database';
 
-export function createStorage(api: typeof chrome, db = createDatabase(api.storage.local)) {
+export function createStorage(store: typeof chrome.storage.session, db = createDatabase()) {
   // 窗口、文档、文章链接和匿名任务仅在浏览器会话内有效。
-  const store = api.storage.session;
   const jobKey = (id: number) => `job:${id}` as const;
   const childKey = (id: number) => `child:${id}` as const;
   const pointsKey = (id: number) => `points:${id}` as const;
@@ -53,7 +52,7 @@ export function createStorage(api: typeof chrome, db = createDatabase(api.storag
 
   async function write(job: Job, state: SavedProgress, row?: HistoryRow, terminal = false) {
     const { scope, run, confirmed, missed } = job;
-    Object.assign(state, { confirmed, missed, updated: Date.now() });
+    Object.assign(state, { confirmed, missed });
     if (temporary(scope)) {
       const update: StorageRecords = {};
       update[activeKey(job)] = terminal ? null : state;

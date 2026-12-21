@@ -12,7 +12,7 @@ test('生产 ZIP 只包含预期入口，保持 MV3、站点范围、权限和�
   );
   expect(manifest.manifest_version).toBe(3);
   expect(manifest.version).toBe(version);
-  expect(manifest.background!.service_worker, '原地升级须保留后台注册地址').toBe('src/background/worker.js');
+  expect(manifest.background?.service_worker).toBe('background.js');
   expect(manifest.permissions).toStrictEqual(['storage']);
   expect(Object.keys(manifest.icons!)).toStrictEqual(['16', '32', '48', '128']);
   expect(Object.keys(manifest.action!.default_icon!)).toStrictEqual(['16', '20', '24', '32', '48']);

@@ -1,6 +1,7 @@
+import { safeParse } from 'valibot';
 import { platform } from '@/platform';
 import type { ConnectionResult, Sender } from '@/protocol';
-import { readSaved } from '@/types/archive';
+import { savedSchema } from '@/types/archive';
 import type { CheckpointResult, Job, ProgressSnapshot, SavedProgress } from '@/types/storage';
 import type { Session } from './session';
 import type { Storage } from './storage';
@@ -57,7 +58,6 @@ export function createProgress(storage: Storage, session: Session) {
       route: job.route,
       signature: data.restoring && previous ? previous.signature : await fingerprint(data.signature),
       seen: previous?.seen || [],
-      schema: 1 as const,
       confirmed: job.confirmed,
       missed: job.missed,
     };
@@ -179,11 +179,12 @@ export function createProgress(storage: Storage, session: Session) {
     await put(clientKey(id), { scope, document: sender.documentId });
     const offline = { temporary: !msg.account };
     const source = warm ? previous : await findProgress(scope, route);
-    const saved = readSaved(source);
+    const parsed = source && safeParse(savedSchema, source);
+    if (parsed && !parsed.success) return { ...offline, blocked: '任务进度格式异常，无法安全恢复。' };
+    const saved = parsed?.output;
     const blocked = await conflict(id, scope, route, windowId, !!saved?.goal);
     if (blocked) return { ...offline, blocked };
-    if (!source) return offline;
-    if (!saved || saved.route !== route) return { ...offline, blocked: '任务进度格式异常，无法安全恢复。' };
+    if (!saved) return offline;
     const pending = warm ? (await children(id)).length : 0;
     const confirmed = warm ? old.confirmed : saved.confirmed;
     const missed = saved.seen.length - confirmed - pending;

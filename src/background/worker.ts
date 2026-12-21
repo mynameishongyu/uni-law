@@ -10,7 +10,7 @@ import { createSession } from './session';
 import { createStorage } from './storage';
 
 // 在启动事件中同步注册所有监听器，唤醒时从会话存储取得原任务。
-export function startWorker(api: typeof chrome, storage = createStorage(api)) {
+export function startWorker(api: typeof chrome, storage = createStorage(api.storage.session)) {
   const session = createSession(api, storage);
   const progress = createProgress(storage, session);
   const listCommand = createListCommand(api, storage, session, progress);

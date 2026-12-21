@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import tailwindcss from '@tailwindcss/postcss';
 import { defineConfig } from 'wxt';
 
@@ -19,15 +18,6 @@ export default defineConfig({
   // 开发时由维护者在自己的测试配置中加载扩展。
   webExt: { disabled: true },
   manifestVersion: 3,
-  hooks: {
-    'entrypoints:resolved'(wxt, entries) {
-      // 旧版用户会原地替换解压目录。保持已注册的 Service Worker 地址，避免升级后后台无法唤醒。
-      const worker = entries.find(entry => entry.type === 'background');
-      if (!worker || wxt.config.command === 'serve') return;
-      worker.outputDir = join(wxt.config.outDir, 'src/background');
-      worker.name = 'worker';
-    },
-  },
   manifest: {
     name: 'UniLaw · 法治学习助手',
     short_name: 'UniLaw',

@@ -16,7 +16,7 @@
 | 生产 ZIP | `pnpm test:package` | 构建后用 [Vitest 清单测试](../tests/package/manifest.test.ts)核对文件清单、版本、权限、站点范围、脚本入口和图标。 |
 | 真实 Chromium | `pnpm test:e2e` | Playwright Test 从生产 ZIP 加载扩展，验证[面板交互](../tests/e2e/panel.spec.ts)和[重启恢复](../tests/e2e/restart.spec.ts)。用 `pnpm test:e2e:ui` 打开交互模式。 |
 
-[Vitest 配置](../vitest.config.ts)使用 WXT 插件解析项目路径并提供模拟扩展 API。[测试辅助代码](../tests/helpers/extension.ts)用 `fake-indexeddb` 为每个浏览器配置提供独立的 IndexedDB，运行真实的 Dexie 表结构、查询和事务。模拟 worker 重启时保留会话和数据库，模拟浏览器重启时丢弃会话。[存储测试](../tests/integration/storage.test.ts)还覆盖旧版导入、事务回滚、清理失败重试和停止后不再恢复。
+[Vitest 配置](../vitest.config.ts)使用 WXT 插件解析项目路径并提供模拟扩展 API。[测试辅助代码](../tests/helpers/extension.ts)用 `fake-indexeddb` 为每个浏览器配置提供独立的 IndexedDB，运行真实的 Dexie 表结构、查询和事务。模拟 worker 重启时保留会话和数据库，模拟浏览器重启时丢弃会话。[存储测试](../tests/integration/storage.test.ts)覆盖快照校验、损坏记录、归档失败和主动停止后的清理。
 
 `pnpm test:coverage` 运行与 `pnpm test` 相同的用例，用 V8 统计 `src/` 下的 TS 和 TSX，包含存档校验逻辑，排除纯类型声明。打开 `coverage/index.html` 查看未覆盖的行和分支。生产包检查和 Playwright 测试单独计数。CI 的 `vitest-coverage` 附件保留 7 天。
 
@@ -50,7 +50,7 @@ pnpm test:e2e
 ### 整个浏览器重启
 
 1. 在临时浏览器配置中加载安装包，用[模拟列表](../tests/fixtures/list.html)响应列表页。进入第 2 页并启动任务。详情页保持离线，模拟还没收到回执的情况。
-2. 在面板上暂停，从扩展的 IndexedDB 读取第 2 页的游标、文章编号和暂停历史，确认旧存储没有新增数据，再关闭整个浏览器。
+2. 在面板上暂停，从扩展的 IndexedDB 读取第 2 页的游标、文章编号和暂停历史，再关闭整个浏览器。
 3. 使用同一份配置重启 Chromium，重新打开列表。页面默认在第 1 页，面板仍显示「已暂停」。
 4. 点击「继续任务」，确认回到第 2 页、显示一篇未确认、没有重复打开详情页。
 
@@ -63,10 +63,6 @@ pnpm test:e2e
 运行 `pnpm exec playwright show-report` 查看最近一次的 HTML 报告。失败用例的截图、浏览器日志和 `trace.zip` 位于 `test-results/` 下。Trace 可以回放操作，查看每一步的页面状态。浏览器启动前失败时可能只有日志。
 
 在 GitHub Actions 运行页的 **Artifacts** 中下载 `browser-diagnostics`，解压后运行 `pnpm exec playwright show-report playwright-report`。附件保留 7 天。
-
-## 旧版本升级回归
-
-改动后台入口或进度格式时，在单独的测试配置中用旧安装包保存第 2 页的暂停进度和历史。保留浏览器配置和安装路径，将新包解压到原路径，按[更新扩展](usage.md#更新扩展)重新加载，确认后台脚本来自新包。打开原列表，检查扩展的 IndexedDB 中 `UniLaw` 数据库已有进度和历史，旧版 `chrome.storage.local` 中对应的键已清理，再按第 3、4 步核对暂停位置和未确认篇数。
 
 ## 需要在授权测试环境复查的情况
 

@@ -36,8 +36,8 @@ const snapshot = v.object({
   interruptedAt: v.optional(count),
   goal: v.nullable(goal),
 });
-type Snapshot = v.InferOutput<typeof snapshot>;
-const valid = (data: Snapshot) =>
+export type ProgressSnapshot = v.InferOutput<typeof snapshot>;
+const valid = (data: ProgressSnapshot) =>
   data.cursor <= data.size &&
   !(data.flippingTo && data.movingTo) &&
   (!data.goal ||
@@ -46,47 +46,15 @@ export const checkpointSchema = v.pipe(snapshot, v.check(valid));
 export const savedSchema = v.pipe(
   v.object({
     ...snapshot.entries,
-    schema: v.literal(1),
     run: word,
     route: word,
     seen: v.array(word),
     confirmed: count,
     missed: count,
-    updated: v.optional(count),
   }),
   v.check(s => valid(s)),
   v.check(s => s.confirmed + s.missed <= s.seen.length && new Set(s.seen).size === s.seen.length)
 );
-export const historySchema = v.object({
-  at: count,
-  page,
-  column: v.string(),
-  status: v.string(),
-  reason: v.string(),
-  confirmed: count,
-  missed: count,
-});
 export type SavedProgress = v.InferOutput<typeof savedSchema>;
-export type ProgressSnapshot = Snapshot;
 export type Goal = v.InferOutput<typeof goal>;
 export type Column = v.InferOutput<typeof column>;
-export type HistoryRow = v.InferOutput<typeof historySchema>;
-
-// 旧记录缺失的导航字段使用保守默认值，日期未知时恢复逻辑会要求人工确认。
-export function readSaved(data: unknown) {
-  if (!data || typeof data !== 'object') return null;
-  const result = v.safeParse(savedSchema, {
-    day: '',
-    paged: false,
-    selected: '',
-    column: '',
-    includeRead: true,
-    multi: false,
-    reason: '',
-    restoring: false,
-    goal: null,
-    size: 'cursor' in data ? data.cursor : 0,
-    ...data,
-  });
-  return result.success ? result.output : null;
-}

@@ -10,7 +10,7 @@ function listFacts() {
   };
 }
 
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { appBase as base, content, checkpoint as defaults, worker } from '../helpers/extension';
 
 const sender = {
@@ -61,7 +61,7 @@ async function start(
 test('回收后转交原任务和在途详情，拒绝旧文档写入，不重复派发', async () => {
   const env = worker();
   await start(env);
-  const { send, listeners, local } = env;
+  const { send, listeners } = env;
   expect(await send(open, sender)).toBe(true);
   const data = await send({ ...connect, discarded: true }, reload);
   expect(data.stats.pending).toBe(1);
@@ -74,7 +74,6 @@ test('回收后转交原任务和在途详情，拒绝旧文档写入，不重�
   expect(stats.pending).toBe(0);
   expect(stats.missed).toBe(1);
   expect(await send(open, reload)).toBe(false);
-  expect(await local.get(null)).toStrictEqual({});
   const stored = JSON.stringify([await env.db.progress.toArray(), await env.db.history.toArray()]);
   for (const text of ['article-title', 'sample-user', 'https://', '测试文章', 'documentId'])
     expect(stored).not.toContain(text);
@@ -139,7 +138,6 @@ test('其他标签不能接管运行中任务；未识别账号的进度不共�
   const restarted = worker(anonymous);
   expect((await restarted.send(msg, reload)).saved).toBeUndefined();
   expect((await restarted.send(request('history'), reload)).rows).toStrictEqual([]);
-  expect(await anonymous.local.get(null)).toStrictEqual({});
   expect(await anonymous.indexedDB.databases()).toStrictEqual([]);
 });
 
@@ -223,6 +221,8 @@ test('历史保留最近 100 条，按账号清空后另一个账号仍可查看
   const env = worker();
   const { send } = env;
   await start(env);
+  // 时间戳相同也按写入顺序倒排。
+  vi.spyOn(Date, 'now').mockReturnValue(1);
   await send(request('end', { reason: '甲的任务' }), sender);
   for (let i = 0; i < 101; i++) {
     await start(env, 'second');

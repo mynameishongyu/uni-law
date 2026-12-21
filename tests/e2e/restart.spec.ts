@@ -45,7 +45,6 @@ test('浏览器重启后保留暂停进度，定位原页，未收到回执的�
       }
     })
   );
-  expect(await worker.evaluate(() => chrome.storage.local.get(null))).toEqual({});
 
   const restored = await extension.restart();
   const current = restored.page.locator('.ant-pagination-item-active');

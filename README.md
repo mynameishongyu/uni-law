@@ -4,8 +4,6 @@
 
 <p align="center">
   <a href="https://github.com/mynameishongyu/uni-law/stargazers"><img src="https://img.shields.io/github/stars/mynameishongyu/uni-law?style=flat&amp;label=%E2%98%85&amp;color=1273b8" alt="GitHub 收藏数"></a>
-  <a href="https://github.com/mynameishongyu/uni-law/releases"><img src="https://img.shields.io/github/downloads/mynameishongyu/uni-law/total?label=%E4%B8%8B%E8%BD%BD&amp;color=008674" alt="累计下载量"></a>
-  <a href="https://github.com/mynameishongyu/uni-law/releases/latest"><img src="https://img.shields.io/github/v/release/mynameishongyu/uni-law?label=%E7%89%88%E6%9C%AC&amp;color=2276ac" alt="最新正式版"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00786d" alt="MIT 许可证"></a>
   <a href="#安装"><img src="https://img.shields.io/badge/Chrome-4285F4?logo=googlechrome&amp;logoColor=white" alt="适用于 Chrome"></a>
   <a href="wxt.config.ts"><img src="https://img.shields.io/badge/Manifest-V3-27465e" alt="Manifest V3"></a>
@@ -22,7 +20,7 @@
   按栏目核对文章，跟踪积分目标，自动保存任务进度，中断后继续。
 </p>
 
-<h3 align="center"><a href="https://github.com/mynameishongyu/uni-law/releases/latest"><ins>下载 UniLaw</ins></a> &nbsp;·&nbsp; <a href="docs/usage.md"><ins>查看使用指南 →</ins></a></h3>
+<h3 align="center"><a href="#安装"><ins>本地安装</ins></a> &nbsp;·&nbsp; <a href="docs/usage.md"><ins>查看使用指南 →</ins></a></h3>
 
 <p align="center">
   <img src="docs/assets/uni-law.png" width="960" alt="UniLaw 运行在模拟文章列表左下角，本次新增 10 分，距离目标还差 15 分">
@@ -120,11 +118,11 @@
 
 ## 安装
 
-1. 在[最新正式版](https://github.com/mynameishongyu/uni-law/releases/latest)的附件中下载 `uni-law-版本号.zip`，解压后保留 `uni-law` 文件夹。
+1. UniLaw 尚未正式发布。按[开发指南](docs/development.md#本地开发)安装依赖并运行 `pnpm build`，或解压已有的测试安装包。
 2. 在 Chrome 地址栏输入 `chrome://extensions/`，打开右上角的「开发者模式」。
-3. 点击「加载未打包的扩展程序」，选择直接包含 `manifest.json` 的 `uni-law` 文件夹。
+3. 点击「加载未打包的扩展程序」，选择构建生成的 `.output/chrome-mv3/`，或解压得到的 `uni-law/` 文件夹。
 
-看到「UniLaw · 法治学习助手」卡片后，刷新已打开的平台页面。[图文安装与更新指南 →](docs/usage.md#安装扩展)
+看到「UniLaw · 法治学习助手」卡片后，刷新已打开的平台页面。[图文安装指南 →](docs/usage.md#安装扩展)
 
 ## 快速开始
 
@@ -145,16 +143,16 @@
 ## 隐私与数据安全
 
 - 扩展只在清单指定的智慧法治平台页面运行。打开文章和自动补赞可能改变平台上的已读、点赞和积分记录。
-- 识别到账号后，扩展通过 Dexie 在本机的 IndexedDB 中按账号保存进度和历史。原地升级时会自动迁移旧记录。未识别账号时，进度和历史仅在当前标签页有效。
+- 识别到账号后，扩展通过 Dexie 在本机的 IndexedDB 中按账号保存进度和历史。未识别账号时，进度和历史仅在当前标签页有效。
 - 清空本地历史不会撤销平台上的操作。反馈问题时请移除账号、内部文章信息、完整链接和凭据。
 
 ## 反馈与支持
 
-[报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml) · [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml) · [私密报告安全问题](SECURITY.md) · [版本记录](https://github.com/mynameishongyu/uni-law/releases)
+[报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml) · [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml) · [私密报告安全问题](SECURITY.md)
 
 ## 参与贡献
 
-UniLaw 使用 WXT 和 Vite 构建扩展。页面内的面板使用 React、[shadcn/ui](https://ui.shadcn.com/) 和 [tweakcn 的 Vercel 深色主题](https://tweakcn.com/editor/theme?theme=vercel)。从源码开发时，按[开发指南](docs/development.md#本地开发)运行 `pnpm dev`，在 Chrome 中加载 `.output/chrome-mv3-dev/`。安装发布版只需解压 ZIP。
+UniLaw 使用 WXT 和 Vite 构建扩展。页面内的面板使用 React、[shadcn/ui](https://ui.shadcn.com/) 和 [tweakcn 的 Vercel 深色主题](https://tweakcn.com/editor/theme?theme=vercel)。从源码开发时，按[开发指南](docs/development.md#本地开发)运行 `pnpm dev`，在 Chrome 中加载 `.output/chrome-mv3-dev/`。
 
 [架构说明](docs/architecture.md)介绍任务如何恢复，[测试指南](docs/testing.md)介绍如何本地复现 PR 检查。提交前请阅读[贡献指南](CONTRIBUTING.md)。
 
