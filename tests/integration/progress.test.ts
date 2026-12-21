@@ -175,7 +175,7 @@ test('浏览器拒绝创建标签后可以重试，已打开后被接管的文�
 test('翻页指令已发出但尚未确认时回收，重载到原页后只补翻一次', async () => {
   const { app } = content();
   const env = worker();
-  await start(env, connect.account, { ...state, day: app.goals.today(), cursor: 2, flippingTo: '36' });
+  await start(env, connect.account, { ...state, day: app.goals.today(Date.now()), cursor: 2, flippingTo: '36' });
   const data = await env.send({ ...connect, discarded: true }, reload);
   const t = app.recovery.restore(data, connect.account);
   const nav = app.createNavigation({});
@@ -268,7 +268,7 @@ test('同一窗口的积分页被回收时仅重载一次，重新核验原区�
 
 test('恢复后校验账号、页面内容和积分基线，跨日期保持暂停', async () => {
   const { app } = content();
-  const day = app.goals.today();
+  const day = app.goals.today(Date.now());
   const range = { start: day, end: day };
   const goal = { date: day, range, kind: 'delta' as const, target: 25, total: 100, base: 90 };
   const env = worker();
@@ -302,7 +302,7 @@ test('恢复后校验账号、页面内容和积分基线，跨日期保持暂�
   expect(t.cursor).toBe(1);
   expect(t.goal!.check).toBe('resume');
   expect(t.goal!.base).toBe(90);
-  expect(app.goals.updateGoal(t.goal!, { date: day, range, total: 120 })).toBe('');
+  expect(app.goals.updateGoal(t.goal!, { date: day, range, total: 120 },Date.now())).toBe('');
   expect(app.goals.progress(t.goal!)).toBe(30);
   expect(app.goals.remaining(t.goal!)).toBe(0);
   data.saved.day = '2020-01-01';

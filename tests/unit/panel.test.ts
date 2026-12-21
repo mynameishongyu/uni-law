@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { panelView, type PanelTask } from '@/entrypoints/assistant.content/view-model';
+import { panelView, type PanelTask } from '@/panel/view-model';
 import { listSnapshot } from '../helpers/list';
 
 const idle = { task: null, notice: '', inputError: false };

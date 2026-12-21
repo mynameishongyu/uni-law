@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createRuntime } from '@/entrypoints/assistant.content/runtime';
-import { createPoints } from '@/entrypoints/assistant.content/pages/points';
-import { platform } from '@/utils/platform';
+import { createRuntime } from '@/content/runtime';
+import { createPoints } from '@/content/pages/points';
+import { platform } from '@/platform';
 
 const day = '2026-01-10';
 const options = { kind: 'total' as const, range: { start: day, end: day }, scope: null };

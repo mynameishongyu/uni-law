@@ -31,7 +31,7 @@ pnpm test:package
 pnpm test:e2e
 ```
 
-[打包脚本](../scripts/package.mjs)将 WXT 生产构建和许可写入 `dist/uni-law-<版本号>.zip`，校验后替换同名文件。改动源码后要重新运行 `pnpm build`。[浏览器测试](../tests/e2e/extension.ts)将 ZIP 内的文件逐一与 `.output/chrome-mv3/` 和项目许可证比对。每条用例使用独立的临时浏览器配置，结束后自动清理。
+[打包脚本](../scripts/package.ts)将 WXT 生产构建和许可写入 `dist/uni-law-<版本号>.zip`，校验后替换同名文件。改动源码后要重新运行 `pnpm build`。[浏览器测试](../tests/e2e/extension.ts)将 ZIP 内的文件逐一与 `.output/chrome-mv3/` 和项目许可证比对。每条用例使用独立的临时浏览器配置，结束后自动清理。
 
 ## 面板交互
 

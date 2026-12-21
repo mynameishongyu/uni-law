@@ -32,16 +32,18 @@ pnpm dev
 | --- | --- |
 | 扩展名称、权限、图标和版本 | [wxt.config.ts](../wxt.config.ts)、[public/icons](../public/icons/) 和 [package.json](../package.json) |
 | 注入环境、加载时机和后台入口 | [entrypoints](../src/entrypoints/) |
-| 域名、页面路由、文章编号和并发上限 | [utils/platform.ts](../src/utils/platform.ts) |
-| 网页主环境中的标题点击与链接捕获 | [capture.content.ts](../src/entrypoints/capture.content.ts) |
-| 页面入口、账号识别和消息通信 | [controller.js](../src/entrypoints/assistant.content/controller.js) 和 [runtime.js](../src/entrypoints/assistant.content/runtime.js) |
-| 列表、详情与积分页的网页控件 | [assistant.content/pages](../src/entrypoints/assistant.content/pages/) |
-| 任务启动与暂停、派发、积分和恢复 | [assistant.content/task](../src/entrypoints/assistant.content/task/) |
-| React 面板、表单和历史弹窗 | [app.tsx](../src/entrypoints/assistant.content/app.tsx)、[settings.tsx](../src/entrypoints/assistant.content/components/settings.tsx) 和 [history.tsx](../src/entrypoints/assistant.content/components/history.tsx) |
+| 域名、页面路由和文章编号 | [platform.ts](../src/platform.ts) |
+| 网页主环境中的标题点击与链接捕获 | [capture.ts](../src/content/capture.ts) |
+| 页面入口、账号识别和消息通信 | [controller.ts](../src/content/controller.ts) 和 [runtime.ts](../src/content/runtime.ts) |
+| 列表、详情与积分页的网页控件 | [content/pages](../src/content/pages/) |
+| 派发、并发、翻页和积分决策 | [任务规则](../src/task/) |
+| 任务调度、恢复定位和页面操作 | [runner.ts](../src/content/runner.ts)、[recovery.ts](../src/content/recovery.ts) |
+| 跨环境通信和存档格式 | [消息协议](../src/protocol.ts)、[存档校验](../src/types/archive.ts) |
+| React 面板、表单和历史弹窗 | [app.tsx](../src/panel/app.tsx)、[settings.tsx](../src/panel/components/settings.tsx) 和 [history.tsx](../src/panel/components/history.tsx) |
 | shadcn/ui 组件、主题和页面样式隔离 | [components/ui](../src/components/ui/)、[theme.css](../src/assets/styles/theme.css) 和 [panel.css](../src/assets/styles/panel.css) |
-| 后台消息分发与三类命令 | [background/worker.ts](../src/entrypoints/background/worker.ts) 和 [commands](../src/entrypoints/background/commands/) |
-| 会话、存储范围和历史归档 | [session.ts](../src/entrypoints/background/session.ts)、[storage.ts](../src/entrypoints/background/storage.ts) 和 [progress.ts](../src/entrypoints/background/progress.ts) |
-| Dexie 表结构、索引和旧数据迁移 | [database.ts](../src/entrypoints/background/database.ts) 和 [存储测试](../tests/integration/storage.test.ts) |
+| 后台消息分发与三类命令 | [background/worker.ts](../src/background/worker.ts) 和 [commands](../src/background/commands/) |
+| 会话、存储范围和历史归档 | [session.ts](../src/background/session.ts)、[storage.ts](../src/background/storage.ts) 和 [progress.ts](../src/background/progress.ts) |
+| Dexie 表结构、索引和旧数据迁移 | [database.ts](../src/background/database.ts) 和 [存储测试](../tests/integration/storage.test.ts) |
 
 新增脚本前请查看[架构说明](architecture.md)，核对运行环境、模块依赖和恢复流程。新增选项时，检查暂停、继续和切换栏目后能否保留本次选择。
 
@@ -79,7 +81,7 @@ pnpm test:package
 pnpm test:e2e
 ```
 
-WXT 从 `package.json` 读取版本并生成 `.output/chrome-mv3/manifest.json`。[打包脚本](../scripts/package.mjs) 根据生成的清单收集脚本、图标和许可，写入 `dist/uni-law-<版本号>.zip`，逐个文件校验 CRC32 后才替换同名安装包。JSZip 仅用于开发。
+WXT 从 `package.json` 读取版本并生成 `.output/chrome-mv3/manifest.json`。[打包脚本](../scripts/package.ts) 根据生成的清单收集脚本、图标和许可，写入 `dist/uni-law-<版本号>.zip`，逐个文件校验 CRC32 后才替换同名安装包。JSZip 仅用于开发。
 
 `.wxt/`、`.output/`、`dist/` 和 `node_modules/` 已由 Git 忽略。界面变化时，请同步更新 [README](../README.md)、[使用指南](usage.md)和[界面截图](screenshots/)。所有示例均使用模拟数据。
 

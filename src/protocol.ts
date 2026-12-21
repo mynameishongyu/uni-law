@@ -1,4 +1,4 @@
-import type { CheckpointResult, Goal, HistoryRow, ProgressSnapshot, SavedProgress } from './types/storage';
+import type { CheckpointResult, Goal, HistoryRow, ProgressSnapshot, SavedProgress } from '@/types/storage';
 
 export type Stats = { pending: number; confirmed: number; missed: number; records?: string[] };
 export type Status = Stats & { seen?: string[] };

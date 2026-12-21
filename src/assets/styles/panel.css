@@ -1,6 +1,6 @@
 @import "./theme.css";
 @source "../../components/ui";
-@source "../../entrypoints/assistant.content";
+@source "../../panel";
 
 /* 尺寸按默认 16px 的根字号换算，避免宿主页面的 rem 缩放整个插件。 */
 @theme inline {

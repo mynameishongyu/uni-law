@@ -68,7 +68,7 @@ test('切栏完成后即使延迟一分钟也先核验稳定的目标正文', ()
 
 test('有在途文章时先验证原积分，再等回执查分，达标不派发下一篇', async () => {
   const { app } = content();
-  const date = app.goals.today(),
+  const date = app.goals.today(Date.now()),
     range = { start: date, end: date };
   const s = { ...listSnapshot([{}, {}]), selected: 'A', signature: 'entries' };
   app.list.snapshot = () => s;

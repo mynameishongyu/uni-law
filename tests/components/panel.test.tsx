@@ -3,9 +3,9 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
-import { Panel, type PanelActions } from '@/entrypoints/assistant.content/app';
-import { HistoryDialog } from '@/entrypoints/assistant.content/components/history';
-import { panelView, type PanelTask } from '@/entrypoints/assistant.content/view-model';
+import { Panel, type PanelActions } from '@/panel/app';
+import { HistoryDialog } from '@/panel/components/history';
+import { panelView, type PanelTask } from '@/panel/view-model';
 import { listSnapshot } from '../helpers/list';
 
 afterEach(cleanup);

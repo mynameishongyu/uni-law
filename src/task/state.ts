@@ -1,6 +1,17 @@
-import type { Column } from '../types/storage';
+import type { Stats } from '@/protocol';
+import type { ProgressSnapshot } from '@/types/storage';
+import type { RunningGoal } from './goals';
+import type { Column } from '@/types/storage';
 
 export type Mode = 'idle' | 'running' | 'paused' | 'done';
+export type TaskData = Omit<ProgressSnapshot,'goal'|'visited'|'restoring'|'mode'|'reason'> & {
+  run:string;
+  mode:Exclude<Mode,'idle'>; position:Position;
+  visited:Set<string>; seen:Set<string>; stats:Stats; goal:RunningGoal|null;
+  lastProgress:number;invalidAt:number;ready:number;waitRead:number;nextQuery:number;
+  hint:string; reached?:boolean; pauseReason?:string;
+};
+
 export type Turn = { kind: 'flip'; target: string; at: number; timedOut?: boolean }
   | { kind: 'query'; at: number; tries: number; last: number; timedOut?: boolean };
 export type SwitchColumn = {

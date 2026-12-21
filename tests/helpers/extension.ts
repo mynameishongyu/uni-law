@@ -1,5 +1,5 @@
-import type { Context } from '@/entrypoints/assistant.content/controller';
-import type { Render,Hooks } from '@/entrypoints/assistant.content/task/types';
+import type { Context } from '@/content/controller';
+import type { Render,Hooks } from '@/content/types';
 import type {RequestBackground,ToBackground} from '@/protocol';
 import type {ProgressSnapshot} from '@/types/storage';
 
@@ -13,14 +13,14 @@ export const stubRequest=(fn:(kind:keyof ToBackground,data?:object)=>Promise<unk
 import { onTestFinished, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { MATCH, platform } from '@/utils/platform';
-import { startContent, createPageServices } from '@/entrypoints/assistant.content/controller';
-import { goals } from '@/entrypoints/assistant.content/task/goals';
-import { createRunner } from '@/entrypoints/assistant.content/task/runner';
-import { createNavigation } from '@/entrypoints/assistant.content/task/navigation';
-import { createDatabase } from '@/entrypoints/background/database';
-import { createStorage } from '@/entrypoints/background/storage';
-import { startWorker } from '@/entrypoints/background/worker';
+import { MATCH, platform } from '@/platform';
+import { startContent, createPageServices } from '@/content/controller';
+import { goals } from '@/task/goals';
+import { createRunner } from '@/content/runner';
+import { createNavigation } from '@/content/navigation';
+import { createDatabase } from '@/background/database';
+import { createStorage } from '@/background/storage';
+import { startWorker } from '@/background/worker';
 
 export const appBase = new URL('.', MATCH).href;
 

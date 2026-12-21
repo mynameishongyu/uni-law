@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest';
-import { createDetail } from '@/entrypoints/assistant.content/pages/detail';
+import { createDetail } from '@/content/pages/detail';
 import { appBase } from '../helpers/extension';
 
 function detailPage(liked = false) {
