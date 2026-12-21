@@ -24,16 +24,9 @@ globalThis.UniLaw.panelTemplate = (() => {
       <div class="top">
         <header>
           <span class="brand">
-            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="16 12 104 104" aria-hidden="true">
-              <defs>
-                <radialGradient id="fold" gradientUnits="userSpaceOnUse" cx="27" cy="71" r="30">
-                  <stop stop-color="#0c624e"/>
-                  <stop offset="0.5" stop-color="#34b78c"/>
-                  <stop offset="1" stop-color="#75fac0"/>
-                </radialGradient>
-              </defs>
-              <path fill="#fff" d="M22 44C22 37.4 26.4 32 32.8 30.4L68 21.7C71.3 20.9 74 23 74 26.4V62Q74 69.4 66.8 70.6L44 74.7V95L29 96.8C24.6 93.5 22 88.5 22 82Z"/>
-              <path fill="url(#fold)" d="M44 74.7L57.5 90.5L94 48.5Q96.2 46 99.5 46H112C115 46 116 48.8 114 51.1L69 102.8Q65 107.4 59.1 106L36 100.3Q32 99.05 29 96.8C20.8 86.3 30 77.2 44 74.7Z"/>
+            <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="4 4 120 120" aria-hidden="true">
+              <path fill="#fff" fill-rule="evenodd" d="M11 14L31 28C44 28 56 34 64 43C72 34 84 28 97 28L117 14Q117 29 112 42C117 49 120 57 120 66C120 83 109 97 92 101C79 104 71 108 64 114C57 108 49 104 36 101C19 97 8 83 8 66C8 57 11 49 16 42Q11 29 11 14ZM22 66a18 18 0 1 0 36 0a18 18 0 1 0-36 0ZM70 66a18 18 0 1 0 36 0a18 18 0 1 0-36 0Z"/>
+              <path fill="#00b78d" d="M64 77L73 86L64 101L55 86Z"/>
             </svg>
             <b id="heading"><span id="label"></span><span class="sr" id="version"></span><span id="state"></span></b>
           </span>
