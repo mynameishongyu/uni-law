@@ -1,9 +1,10 @@
 'use strict';
 
 globalThis.UniLaw.scoreTabs = (() => {
-  const { platform, session } = globalThis.UniLaw;
+  const { platform, session, storage } = globalThis.UniLaw;
   const { inApp, isList, POINTS } = platform;
-  const { store, get, put, jobKey, pointsKey, gate } = session;
+  const { store, get, put, entries, jobKey, pointsKey } = storage;
+  const { gate } = session;
 
   // 积分页只登记自身标签和文档，不需要读取浏览器里的其他网页。
   async function scoreSource(msg, sender) {
@@ -29,8 +30,7 @@ globalThis.UniLaw.scoreTabs = (() => {
     )
       return false;
     const sources = [];
-    for (const [key, record] of Object.entries(await store.get(null))) {
-      if (!key.startsWith('points:')) continue;
+    for (const [, record] of await entries('points:')) {
       try {
         const tab = await chrome.tabs.get(record.id);
         if (tab?.windowId === windowId) sources.push({ ...record, discarded: tab.discarded });

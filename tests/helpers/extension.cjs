@@ -4,15 +4,22 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
-const manifest = require('../manifest.json');
+const manifest = require('../../manifest.json');
 // 相对于清单的匹配路径解析站点目录，不对通配符做字符串替换。
 const appBase = new URL('.', manifest.content_scripts[0].matches[0]).href;
 
-const root = path.resolve(__dirname, '..');
+const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 
 function run(ctx, file) {
   vm.runInContext(read(file), ctx, { filename: file });
+}
+
+// 纯业务模块在没有 DOM、网络和 chrome API 的环境中运行。
+function model(...files) {
+  const ctx = vm.createContext({ UniLaw: {} });
+  for (const file of files) run(ctx, file);
+  return ctx.UniLaw;
 }
 
 // 用清单里的实际顺序执行脚本。每次测试都创建独立的文档和命名空间。
@@ -95,4 +102,4 @@ function worker(local = memoryStorage(), session = memoryStorage()) {
   return { app: ctx.UniLaw, tabs, listeners, send, local, session };
 }
 
-module.exports = { manifest, appBase, read, content, worker };
+module.exports = { manifest, appBase, read, model, content, worker };

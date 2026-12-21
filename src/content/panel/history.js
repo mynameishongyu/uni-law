@@ -44,7 +44,7 @@ globalThis.UniLaw.createHistory = (root, request) => {
   }
 
   open.onclick = async () => {
-    const view = (selection = {});
+    const view = (selection = { scope: '' });
     clear.hidden = true;
     records.replaceChildren();
     byId('historyScope').textContent = '';

@@ -43,10 +43,12 @@
         "src/content/pages/points.js",
         "src/content/task/navigation.js",
         "src/content/task/recovery.js",
+        "src/content/task/step.js",
         "src/content/task/runner.js",
         "src/content/panel/styles.js",
         "src/content/panel/template.js",
         "src/content/panel/history.js",
+        "src/content/panel/view-model.js",
         "src/content/panel/panel.js",
         "src/content/main.js"
       ],

@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { content } = require('./support.cjs');
+const { content } = require('../helpers/extension.cjs');
 
 function start(t, readFlags, includeRead) {
   const { app, url } = content();

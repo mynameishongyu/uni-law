@@ -1,0 +1,184 @@
+'use strict';
+
+// 单次推进只负责在当前快照上决定下一步。异步回执需区分任务归属和本轮是否仍在运行。
+globalThis.UniLaw.createStep = function createStep({ nav, pause, stop, finish, scheduleNext, repaint, owns }) {
+  const { platform, list, runtime, goals, recovery } = globalThis.UniLaw;
+  const { detailId, maxPending } = platform;
+  const { snapshot, name, getTarget } = list;
+  const { typing, request } = runtime;
+  const { samePage, changedColumn, incomplete, transition, waitColumn, identifyColumn, advance } = nav;
+
+  async function checkGoal(t, current) {
+    const g = t.goal;
+    if (g.after > Date.now()) {
+      t.hint = '等待积分入账后复查';
+      return;
+    }
+    t.hint = g.base === null ? '正在查询起始分数' : '正在核对区间积分';
+    repaint();
+    const allowOpen = !g.triedOpen && (g.base === null || g.check === 'resume');
+    g.triedOpen = true;
+    const score = await request('score', {
+      run: t.run,
+      tabId: g.tabId,
+      reloading: g.reloading,
+      mode: g.kind,
+      range: g.range,
+      opening: g.opening,
+      allowOpen,
+    });
+    if (!current()) return;
+    if (score?.waiting) {
+      g.waitAt ||= Date.now();
+      g.opening ||= score.opening;
+      g.reloading ||= score.reloading;
+      t.hint = '等待“我的积分”页面就绪';
+      if (Date.now() - g.waitAt > 20000) pause(t, '等待积分页超时，请核对登录和页面状态后继续。');
+      return;
+    }
+    g.waitAt = g.opening = g.reloading = null;
+    const error = goals.updateGoal(g, score);
+    if (error) {
+      pause(t, error);
+      return;
+    }
+    g.tabId = score.tabId;
+    if (!goals.remaining(g)) {
+      finish(t);
+      return;
+    }
+    // 恢复时的查分只能解锁在途文章，仍须在它返回后再查一次才能派发下一篇。
+    if (t.stats.pending) g.check = 'article';
+    g.fresh = true;
+    t.hint = g.check ? '等待积分入账后复查' : '已核对积分，继续本次任务';
+  }
+
+  const connectionError = '无法确认后台状态，请检查扩展是否已重新加载，并刷新列表页。';
+  async function dispatch(t, h, current) {
+    const title = name(h);
+    t.hint = '正在核对「' + title + '」';
+    const url = await getTarget(h);
+    if (!current() || !h.isConnected || typing()) return;
+    const live = snapshot();
+    if (incomplete(t, live) || changedColumn(t, live) || !samePage(t, live) || live.list[t.cursor] !== h)
+      return;
+    if (!url) {
+      pause(t, '无法安全取得「' + title + '」的详情地址。');
+      return;
+    }
+    const id = detailId(new URL(url));
+    if (!id) {
+      pause(t, '未识别到有效文章编号，请核对详情地址。');
+      return;
+    }
+    // 以文章 ID 去重，同名不同文仍可独立核对。收到后台回执后才移动游标。
+    if (!t.seen.has(id)) {
+      const ok = await request('open', { run: t.run, page: t.page, column: t.place?.label, url, title });
+      if (!ok) {
+        if (current()) pause(t, '未能在后台打开「' + title + '」，请检查扩展和详情页。');
+        return;
+      }
+      if (!owns(t)) return;
+      t.seen.add(id);
+      if (t.goal) t.goal.check = 'article';
+      t.stats.pending++;
+      t.lastProgress = Date.now();
+    }
+    t.cursor++;
+    if (!current()) return;
+    t.hint = t.cursor === t.size ? '等待后台返回核对结果' : '正在逐篇核对';
+  }
+
+  async function step(t, current) {
+    if (t.goal && t.goal.date !== goals.today()) {
+      pause(t, '已跨日，请停止任务并重新核对积分日期。');
+      return;
+    }
+    if (t.restoring) {
+      if (!typing()) await recovery.locate(t, snapshot(), nav, current, pause);
+      return;
+    }
+    if (t.move) {
+      if (!typing()) waitColumn(t, snapshot(), Date.now());
+      return;
+    }
+    if (!t.registered) {
+      const ok = await request('start', { run: t.run, goal: Boolean(t.goal), state: recovery.pack(t) });
+      t.registered = ok === true;
+      if (!current()) return;
+      if (!t.registered) {
+        pause(t, ok?.error || connectionError);
+        return;
+      }
+    }
+    const stats = await request('status', { run: t.run });
+    if (!current()) return;
+    if (!stats || stats.pending + stats.confirmed + stats.missed !== t.seen.size) {
+      pause(t, connectionError);
+      return;
+    }
+    const now = Date.now(),
+      s = snapshot();
+    if (stats.pending !== t.stats.pending) t.lastProgress = now;
+    t.stats = stats;
+    if (changedColumn(t, s)) {
+      stop('栏目已切换，原任务已停止。');
+      return;
+    }
+    if (typing()) {
+      t.hint = '输入中，暂缓列表操作';
+      t.ready = 0;
+      return;
+    }
+    if (t.transition) {
+      transition(t, s, now);
+      return;
+    }
+    if (incomplete(t, s)) {
+      if (!t.invalidAt) t.invalidAt = now;
+      t.hint = '等待文章和页码加载';
+      if (now - t.invalidAt >= 20000) pause(t, '没有识别到完整的文章或页码。');
+      return;
+    }
+    t.invalidAt = 0;
+    if (!samePage(t, s)) {
+      stop('页码或文章列表已改变，原任务已停止。');
+      return;
+    }
+    if (stats.pending && now - t.lastProgress >= 45000) {
+      pause(t, '后台详情页等待超时，请检查未返回的页面。');
+      return;
+    }
+    if (
+      t.goal &&
+      (t.goal.check === 'resume' ||
+        (!stats.pending && (t.goal.check || (!t.goal.fresh && now - t.goal.checkedAt > 20000))))
+    ) {
+      await checkGoal(t, current);
+      return;
+    }
+    if (t.goal) t.goal.fresh = false;
+    if (t.multi && !t.place && !identifyColumn(t)) return;
+    // 保留原列表索引。解析链接可能触发标题点击，须在此之前跳过已读项。
+    if (!t.includeRead) {
+      while (t.cursor < t.size && s.readFlags[t.cursor]) t.cursor++;
+    }
+    if (t.cursor < t.size && stats.pending < maxPending(t.goal)) {
+      await dispatch(t, s.list[t.cursor], current);
+      if (current() && t.cursor < t.size) scheduleNext(t, current);
+      return;
+    }
+    if (stats.pending) {
+      t.hint = '等待后台返回核对结果';
+      if (t.cursor < t.size) scheduleNext(t, current);
+      return;
+    }
+    if (document.hidden && !t.goal && !t.multi) {
+      t.hint = '请回到列表页，继续核对和翻页';
+      return;
+    }
+    advance(t, s, now);
+  }
+
+  return step;
+};

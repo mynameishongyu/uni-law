@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { appBase: base, worker, content } = require('./support.cjs');
+const { appBase: base, worker, content } = require('../helpers/extension.cjs');
 
 const sender = {
   frameId: 0,
@@ -288,4 +288,29 @@ test('恢复后校验账号、页面内容和积分基线，跨日期保持暂�
   assert.equal(app.goals.remaining(t.goal), 0);
   data.saved.day = '2020-01-01';
   assert.equal(app.recovery.restore(data, 'sample-user').mode, 'paused');
+});
+
+test('后台休眠后重新加载脚本，原详情页仍能认领并且只结算一次', async () => {
+  const env = worker();
+  await start(env);
+  assert.equal(await env.send(open, sender), true);
+  // 同一浏览器会话保留两份存储，丢弃 worker 的全部内存和监听器。
+  const { send, tabs, listeners } = worker(env.local, env.session);
+  const detail = { ...sender, tab: { id: 21, windowId: 2 }, documentId: 'detail', url: open.url };
+  const closed = [];
+  tabs.get = async () => ({ ...detail.tab, url: open.url, active: false });
+  tabs.sendMessage = async (id, msg) => id === sender.tab.id ? 'running' : msg.kind === 'confirm-close';
+  tabs.remove = async id => { closed.push(id); };
+
+  assert.equal((await send(request('status'), sender)).pending, 1);
+  assert.equal(await send({ kind: 'claim' }, detail), true);
+  assert.equal(await send({ kind: 'check' }, detail), 'running');
+  assert.equal(await send({ kind: 'close' }, detail), true);
+  listeners.removed(21);
+  const stats = await send(request('status'), sender);
+  assert.deepEqual(closed, [21]);
+  assert.equal(stats.pending, 0);
+  assert.equal(stats.confirmed, 1);
+  assert.equal(stats.missed, 0);
+  assert.equal((await worker(env.local).send(connect, reload)).stats.confirmed, 1);
 });

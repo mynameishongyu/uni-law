@@ -19,7 +19,7 @@ jobs:
   checks:
     name: PR checks passed
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     concurrency:
       # 仅取消同一 PR 的旧检查。每次合并和手动运行都保留各自的构建。
       group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
@@ -48,10 +48,28 @@ jobs:
         run: |
           corepack enable pnpm
           pnpm install --frozen-lockfile --ignore-scripts
-      - name: 运行离线测试
-        run: pnpm test
+      - name: 检查 JavaScript 类型
+        run: pnpm typecheck
+      - name: 运行单元测试
+        run: pnpm test:unit
+      - name: 运行集成测试
+        run: pnpm test:integration
       - name: 打包并校验扩展
         run: pnpm build
+      - name: 安装 Chromium
+        run: pnpm exec playwright install --with-deps --no-shell chromium
+      - name: 用安装包验证浏览器重启恢复
+        id: e2e
+        run: pnpm test:e2e
+      - name: 保存浏览器失败截图和日志
+        if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-diagnostics
+          path: |
+            test-results/*.png
+            test-results/browser.log
+          retention-days: 7
       - name: 保存安装包
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

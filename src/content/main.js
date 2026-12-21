@@ -10,7 +10,7 @@
     ui = null,
     connection = null;
 
-  chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+  chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
     if (msg.kind === 'query-points') {
       points
         .queryScore({ kind: msg.mode, range: msg.range, scope: msg.scope })
@@ -39,8 +39,10 @@
       runner.suspend();
       ui.reset();
     }
-    const link = (connection = { account, ready: false, message: '正在检查本地任务进度…' });
-    request('connect', { account, discarded: document.wasDiscarded }).then(data => {
+    const link = { account, ready: false, temporary: false, message: '正在检查本地任务进度…' };
+    connection = link;
+    const discarded = 'wasDiscarded' in document && document.wasDiscarded;
+    request('connect', { account, discarded }).then(data => {
       if (link !== connection) return;
       if (route !== location.hash || account !== runtime.account()) {
         connection = null;
@@ -117,12 +119,12 @@
   document.addEventListener(
     'click',
     e => {
-      if (!runner.isActive() || !e.isTrusted) return;
+      if (!runner.isActive() || !e.isTrusted || !(e.target instanceof Element)) return;
       const { task } = runner.state();
       // 自动定位失败后，允许用户在原列表手动定位，再由恢复流程复核内容。
       if (task.restoring && task.mode === 'paused') return;
       if (list.inMenu(e.target)) runner.stop('手动选择了栏目，原任务已停止。');
-      if (e.target.closest?.('.ant-pagination li:not(.ant-pagination-options)'))
+      if (e.target.closest('.ant-pagination li:not(.ant-pagination-options)'))
         runner.stop('手动切换了页码，原任务已停止。');
     },
     true

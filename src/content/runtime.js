@@ -18,7 +18,7 @@ globalThis.UniLaw.runtime = (() => {
         ? String(value).trim()
         : '';
     const node = document.querySelector?.('[data-current-user-id],header [data-user-id],#app[data-user-id]');
-    const current = clean(node?.dataset.currentUserId || node?.dataset.userId);
+    const current = clean(node?.getAttribute('data-current-user-id') || node?.getAttribute('data-user-id'));
     if (current) return current;
     for (const area of ['localStorage', 'sessionStorage']) {
       try {

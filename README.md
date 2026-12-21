@@ -154,7 +154,7 @@
 
 ## 参与贡献
 
-扩展无需构建即可加载。请先阅读[贡献指南](CONTRIBUTING.md)，再按[开发指南](docs/development.md)运行测试和打包。
+扩展无需构建即可加载。请先阅读[贡献指南](CONTRIBUTING.md)。[开发指南](docs/development.md)提供代码索引和打包步骤，[架构说明](docs/architecture.md)介绍任务如何恢复，[测试指南](docs/testing.md)介绍如何本地复现 PR 检查。
 
 ## 开源许可
 

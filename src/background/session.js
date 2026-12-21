@@ -2,12 +2,7 @@
 
 globalThis.UniLaw.session = (() => {
   // 每个列表文档只拥有自己的任务和后台页。会话存储可跨 service worker 休眠保留。
-  const store = chrome.storage.session;
-  const jobKey = id => 'job:' + id;
-  const childKey = id => 'child:' + id;
-  const pointsKey = id => 'points:' + id;
-  const get = async key => (await store.get(key))[key];
-  const put = (key, value) => store.set({ [key]: value });
+  const { store, jobKey, childKey, get, put, entries, active, write } = globalThis.UniLaw.storage;
 
   // 创建、认领、回收和统计串行提交，避免新页先于所有权记录到达或重复结算。
   let tail = Promise.resolve();
@@ -17,9 +12,7 @@ globalThis.UniLaw.session = (() => {
     return result;
   }
   async function children(owner) {
-    return Object.entries(await store.get(null)).filter(
-      ([key, rec]) => key.startsWith('child:') && rec.owner === owner
-    );
+    return (await entries('child:')).filter(([, rec]) => rec.owner === owner);
   }
   async function stop(owner) {
     const keys = (await children(owner)).map(([key]) => key);
@@ -41,7 +34,10 @@ globalThis.UniLaw.session = (() => {
       await put(jobKey(rec.owner), job);
     }
     await store.remove(key);
-    if (job && job.run === rec.run) await globalThis.UniLaw.progress.settled(job);
+    if (job && job.run === rec.run) {
+      const state = await active(job);
+      if (state) await write(job, state);
+    }
   }
   // 慢查询只等当前写入完成，不阻塞后续的用户接管和任务清理。
   const afterWrites = fn => tail.then(fn);
@@ -61,5 +57,5 @@ globalThis.UniLaw.session = (() => {
     }
   }
 
-  return { store, jobKey, childKey, pointsKey, get, put, ordered, afterWrites, children, stop, settle, gate };
+  return { ordered, afterWrites, children, stop, settle, gate };
 })();

@@ -7,9 +7,9 @@
   let busy = false;
 
   document.addEventListener('uni-law:resolve', event => {
+    if (busy || !location.hash.startsWith(list) || !(event.target instanceof HTMLElement)) return;
     const h = event.target, route = location.href;
-    if (busy || !location.hash.startsWith(list) || !(h instanceof HTMLElement) ||
-        !h.matches('.publicity-more-right-cart-list-header')) return;
+    if (!h.matches('.publicity-more-right-cart-list-header')) return;
     busy = true;
     const original = window.open;
     let result = '', count = 0, ended = false, clicking = false, timer;
@@ -55,7 +55,7 @@
       if (a) { e.preventDefault(); take(target(a.href)); }
     }
     const link = h.closest('a[href]') || h.querySelector('a[href]');
-    if (link?.hash.startsWith(detail)) { take(target(link.href)); return; }
+    if (link instanceof HTMLAnchorElement && link.hash.startsWith(detail)) { take(target(link.href)); return; }
     try {
       window.open = capture;
       if (window.open !== capture) { finish(); return; }

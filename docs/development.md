@@ -14,62 +14,40 @@
 2. 按[安装说明](usage.md#安装扩展)加载仓库根目录。直接加载源码无需安装开发依赖或构建。
 3. 参照[代码索引](#按改动查找代码)定位模块。修改后，在 Chrome 扩展管理页点击「重新加载」，再刷新已打开的测试页面。
 
-### 开发约定
-
-- **命名**　[uni-law](https://github.com/mynameishongyu/uni-law) 是仓库和安装包目录名。后台与隔离脚本各自使用 `globalThis.UniLaw`，主页面脚本通过 `uni-law:` 前缀的事件与隔离脚本通信。
-- **脚本加载**　文章地址解析脚本在网页主环境执行。其余内容脚本在隔离环境执行。新增内容脚本时，在 [manifest.json](../manifest.json) 中把它放在依赖之后、调用方之前。后台模块由 [worker.js](../src/background/worker.js) 通过 `importScripts` 加载。
-- **面板与任务**　面板收集选项并展示状态，任务由 [runner.js](../src/content/task/runner.js) 调度。新增启动选项时，检查暂停、继续和切换栏目后是否仍沿用本次选择。
-- **页面数据**　面板使用 Shadow DOM，网页标题和提示通过文本节点展示。详情页和积分页不创建面板，积分计算统一交给 [goals.js](../src/content/task/goals.js)。
-- **标签页归属**　后台用 `chrome.storage.session` 记录标签页与文档归属。只管理当前任务创建的后台详情页。保留用户手动打开或已接管的页面，避免切走其他窗口的输入焦点。
-- **进度与历史**　后台串行写入。能识别账号时，在 `chrome.storage.local` 中按账号摘要分开保存当前进度和最多 100 条历史。账号、列表地址和文章列表用摘要匹配。未识别账号时只使用本标签的会话存储。清空操作校验文档、账号范围和明确确认标记，只删除历史键。
-- **恢复顺序**　先核对文档和列表归属，再定位栏目与页码，验证文章列表后才允许派发。打开文章前先记下文章编号，浏览器明确拒绝创建时撤销记录。重载时保留仍在处理的详情页，失联条目计入未确认。积分任务复用原始基线，恢复后和在途文章返回后都要重新查分。
-
 ## 按改动查找代码
 
-| 要改什么 | 文件 |
+| 需要修改 | 从这里开始 |
 | --- | --- |
-| 域名、权限、脚本顺序、图标 | [manifest.json](../manifest.json) 和 [icons/](../icons/) |
-| 路由、文章 ID 校验和并发上限 | [src/shared/platform.js](../src/shared/platform.js) |
-| 文章链接及页面打开事件 | [src/page/capture.js](../src/page/capture.js) |
-| 页面切换、事件监听和消息分发 | [content/main.js](../src/content/main.js) |
-| 公共 DOM 操作与后台通信 | [content/runtime.js](../src/content/runtime.js) |
-| 列表、栏目、详情与积分页的控件 | [content/pages/](../src/content/pages/) |
-| 任务启动、去重、暂停和结束 | [task/runner.js](../src/content/task/runner.js) |
-| 保存字段、跨日暂停和恢复定位 | [task/recovery.js](../src/content/task/recovery.js) |
-| 刷新、恢复页码、自动翻页和切换栏目 | [task/navigation.js](../src/content/task/navigation.js) |
-| 计分方式、日期、基线与目标差额 | [task/goals.js](../src/content/task/goals.js) |
-| 面板布局、样式与交互 | [template.js](../src/content/panel/template.js)、[styles.js](../src/content/panel/styles.js)、[panel.js](../src/content/panel/panel.js) |
-| 历史记录和清空确认弹窗 | [panel/history.js](../src/content/panel/history.js) |
-| 后台消息和标签页管理 | [background/worker.js](../src/background/worker.js) |
-| 任务归属、统计与清理 | [background/session.js](../src/background/session.js) |
-| 进度存储、账号隔离、派发和历史归档 | [background/progress.js](../src/background/progress.js) |
-| 同一窗口的积分页匹配和查询 | [background/points.js](../src/background/points.js) |
+| 域名、权限、脚本顺序和图标 | [清单](../manifest.json) 和 [icons](../icons/) |
+| 页面路由、文章编号和并发上限 | [shared/platform.js](../src/shared/platform.js) |
+| 网页主环境中的标题点击与链接捕获 | [page/capture.js](../src/page/capture.js) |
+| 页面入口、账号识别和消息通信 | [content/main.js](../src/content/main.js) 和 [runtime.js](../src/content/runtime.js) |
+| 列表、详情与积分页的网页控件 | [content/pages](../src/content/pages/) |
+| 任务启动与暂停、派发、积分和恢复 | [content/task](../src/content/task/) |
+| 面板显示、交互和历史弹窗 | [content/panel](../src/content/panel/) |
+| 后台消息分发与三类命令 | [background/worker.js](../src/background/worker.js) 和 [commands](../src/background/commands/) |
+| 会话、持久化与历史归档 | [session.js](../src/background/session.js)、[storage.js](../src/background/storage.js) 和 [progress.js](../src/background/progress.js) |
+
+新增脚本前请查看[架构说明](architecture.md)，核对运行环境、依赖顺序和恢复流程。新增选项时，检查暂停、继续和切换栏目后能否保留本次选择。
 
 ## 验证改动
 
-本地和持续集成都使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2。首次开发或锁文件更新后，在仓库根目录运行 `pnpm install`。修复缺陷时，建议先补一个能复现问题的用例，再运行全套离线测试。
+使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2。首次开发或锁文件更新后运行 `pnpm install --frozen-lockfile`。日常检查运行以下命令。
 
 ```sh
+pnpm typecheck
 pnpm test
 ```
 
-| 修改范围 | 对应测试 | 建议在测试环境复查 |
-| --- | --- | --- |
-| 文章筛选 | [scope.test.cjs](../tests/scope.test.cjs) | 同页混排已读和未读，分别测试开关两种状态。关闭时，整页已读应直接翻页，跳过的文章不计入确认数。 |
-| 任务和标签页 | [extension.test.cjs](../tests/extension.test.cjs) | 暂停后继续，确认进度保留。手动接管详情页，确认插件不会将其关闭。 |
-| 中断与恢复 | [progress.test.cjs](../tests/progress.test.cjs) | 刷新列表、回收列表和积分标签、重启 Chrome。检查起始分数、页码和在途详情。换账号后验证进度隔离，分别取消和确认清空历史，再继续暂停的任务。 |
-| 翻页和切栏 | [navigation.test.cjs](../tests/navigation.test.cjs) | 模拟导航和分页器短暂缺失，延迟检查已成功的翻页、刷新与切栏，确认不会误停。 |
-| 积分计算 | [goals.test.cjs](../tests/goals.test.cjs) | 检查查询日期和起始分数，确认暂停后继续沿用原基线，达标后停止。 |
-| 扩展打包 | [package.test.cjs](../tests/package.test.cjs) | 解压后加载 `uni-law` 文件夹，检查图标、面板和后台服务。 |
-
-[tests/support.cjs](../tests/support.cjs) 提供本地页面和后台测试环境。离线测试不会连接平台。需要验证浏览器交互时，请使用授权的测试账号和测试数据。
+[测试指南](testing.md) 说明了各层覆盖范围、Chromium 安装方式、重启回归步骤和失败日志位置。
 
 ## 打包与提交前检查
 
-改动涉及清单、脚本或图标时，运行以下命令生成并校验安装包。
+改动涉及清单、脚本或图标时，生成安装包并用 Chromium 验证重启恢复。
 
 ```sh
 pnpm build
+pnpm test:e2e
 ```
 
 [打包脚本](../scripts/package.mjs) 按清单版本生成 `dist/uni-law-<版本号>.zip`，逐个文件校验 CRC32 后才替换已有安装包。JSZip 仅用于开发，不会打入扩展。解压后，选择其中的 `uni-law` 文件夹试装。
@@ -80,7 +58,7 @@ pnpm build
 
 ## GitHub 自动检查与发布
 
-[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 使用同一套离线测试和打包脚本。浏览器交互仍需单独验证。
+[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 依次执行类型检查、单元测试、集成测试、打包和 Chromium 重启测试。任一步失败都会阻止后续发布。浏览器测试失败时可在运行页下载截图和日志。
 
 | 触发方式 | 检查通过后 |
 | --- | --- |

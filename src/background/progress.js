@@ -2,22 +2,10 @@
 
 // 只在后台的串行写队列中调用。持久化任务与历史分键，运行时的标签归属仅存本次会话。
 globalThis.UniLaw.progress = (() => {
-  const { session, platform } = globalThis.UniLaw;
+  const { session, storage, platform } = globalThis.UniLaw;
   const { fingerprint } = platform;
-  const { store, get, put, jobKey, children, stop } = session;
-  const clientKey = id => 'client:' + id;
-  const historyKey = scope => 'history:' + scope;
-  const activeKey = job => 'progress:' + job.scope + ':' + job.run;
-  const area = scope => (scope.startsWith('tab:') ? store : chrome.storage.local);
-  const read = async (scope, key) => (await area(scope).get(key))[key];
-  const active = job => read(job.scope, activeKey(job));
-
-  async function write(job, state) {
-    state.confirmed = job.confirmed;
-    state.missed = job.missed;
-    state.updated = Date.now();
-    await area(job.scope).set({ [activeKey(job)]: state });
-  }
+  const { children, stop } = session;
+  const { store, area, get, put, entries, jobKey, clientKey, historyKey, activeKey, active, write } = storage;
 
   // 不落盘页面链接、姓名、文章标题、DOM 或积分页文档 ID。
   async function save(job, data, initial = false) {
@@ -50,14 +38,9 @@ globalThis.UniLaw.progress = (() => {
     };
   }
 
-  async function settled(job) {
-    const state = await active(job);
-    if (state) await write(job, state);
-  }
-
   async function log(job, state, status, reason, terminal = false) {
     const key = historyKey(job.scope);
-    const rows = (await read(job.scope, key)) || [];
+    const rows = (await get(key, area(job.scope))) || [];
     const row = {
       at: (status === '中断' && state.interruptedAt) || Date.now(),
       page: state.page,
@@ -108,7 +91,7 @@ globalThis.UniLaw.progress = (() => {
       await area(scope).remove(key);
       return true;
     }
-    return { scope, rows: (await read(scope, key)) || [] };
+    return { scope, rows: (await get(key, area(scope))) || [] };
   }
 
   async function disconnect(id) {
@@ -130,8 +113,8 @@ globalThis.UniLaw.progress = (() => {
     // 用户资料可能晚于列表加载，不能把已有账号任务降为临时任务。
     if (!msg.account && old?.scope?.startsWith('account:'))
       return { blocked: '正在等待原任务的账号信息，请确认已登录。' };
-    const otherJobs = Object.entries(await store.get(null))
-      .filter(([key]) => key.startsWith('job:') && key !== jobKey(id))
+    const otherJobs = (await entries('job:'))
+      .filter(([key]) => key !== jobKey(id))
       .map(([, value]) => value);
     const previous = old?.scope === scope ? await active(old) : null;
     const warm = previous?.route === route;
@@ -146,9 +129,7 @@ globalThis.UniLaw.progress = (() => {
       return { ...offline, blocked: '此列表在其他标签页有任务，请回到原标签页。' };
     const saved = warm
       ? previous
-      : Object.entries(await area(scope).get(null)).find(
-          ([key, state]) => key.startsWith('progress:' + scope + ':') && state?.route === route
-        )?.[1];
+      : (await entries(`progress:${scope}:`, area(scope))).find(([, state]) => state?.route === route)?.[1];
     if (!saved) return offline;
     if (saved.schema !== 1 || !Array.isArray(saved.seen) || !Array.isArray(saved.visited))
       return { ...offline, blocked: '任务进度格式异常，无法安全恢复。' };
@@ -179,5 +160,5 @@ globalThis.UniLaw.progress = (() => {
     return { ...offline, saved, stats: { pending, confirmed, missed, records: job.records } };
   }
 
-  return { save, reserve, settled, end, interrupted, connect, client, history, disconnect };
+  return { save, reserve, end, interrupted, connect, client, history, disconnect };
 })();

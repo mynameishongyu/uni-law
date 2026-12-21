@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { manifest, appBase: base, read, content, worker } = require('./support.cjs');
+const { manifest, appBase: base, read, content, worker } = require('../helpers/extension.cjs');
 
 test('清单中的脚本、图标与后台入口可独立加载', () => {
   assert.deepEqual(manifest.permissions, ['storage']);
@@ -80,7 +80,7 @@ test('后台拒绝外部消息和非顶层页面的任务请求', async () => {
 
 test('标签被接管后停止自动关闭，同一记录只结算一次', async () => {
   const { app, tabs, listeners, send } = worker();
-  const { platform, session } = app;
+  const { platform, storage } = app;
   const sender = {
     frameId: 0,
     id: 'test',
@@ -102,5 +102,5 @@ test('标签被接管后停止自动关闭，同一记录只结算一次', async
   assert.equal(result.pending, 0);
   assert.equal(result.confirmed, 0);
   assert.equal(result.records.length, 1);
-  assert.equal(await session.get(session.childKey(2)), undefined);
+  assert.equal(await storage.get(storage.childKey(2)), undefined);
 });

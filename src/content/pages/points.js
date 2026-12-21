@@ -76,14 +76,16 @@ globalThis.UniLaw.points = (() => {
           finished = false;
         const observer = new MutationObserver(records => {
           for (const mutation of records) {
-            const e = mutation.target.nodeType === 1 ? mutation.target : mutation.target.parentElement;
+            const e = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement;
             if (!e?.closest(scoreArea)) continue;
             if (
               e.closest('tbody,.ant-empty,.ant-table-placeholder,.warning,[aria-busy="true"]') ||
               /ant-spin-spinning|ant-spin-blur|ant-btn-loading/.test(mutation.oldValue || '') ||
               (mutation.attributeName === 'aria-busy' && mutation.oldValue === 'true') ||
               (e === btn && mutation.attributeName === 'disabled' && mutation.oldValue !== null) ||
-              [...mutation.addedNodes].some(n => n.matches?.('tbody,.ant-spin-spinning,.ant-empty'))
+              [...mutation.addedNodes].some(
+                n => n instanceof Element && n.matches('tbody,.ant-spin-spinning,.ant-empty')
+              )
             )
               updated = true;
           }

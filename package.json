@@ -8,10 +8,17 @@
     "pnpm": ">=10.5.2 <11"
   },
   "scripts": {
-    "test": "node --test \"tests/*.test.cjs\"",
-    "build": "node scripts/package.mjs"
+    "build": "node scripts/package.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"tests/unit/*.test.cjs\" \"tests/integration/*.test.cjs\"",
+    "test:unit": "node --test \"tests/unit/*.test.cjs\"",
+    "test:integration": "node --test \"tests/integration/*.test.cjs\"",
+    "test:e2e": "node --test \"tests/e2e/*.e2e.cjs\""
   },
   "devDependencies": {
-    "jszip": "3.10.2"
+    "@types/chrome": "0.3.10",
+    "jszip": "3.10.2",
+    "playwright": "1.66.1",
+    "typescript": "5.9.3"
   }
 }

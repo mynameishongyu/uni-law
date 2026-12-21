@@ -2,10 +2,10 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { content } = require('./support.cjs');
+const { model } = require('../helpers/extension.cjs');
 
 function setup(kind = 'delta') {
-  const { goals } = content().app;
+  const { goals } = model('src/content/task/goals.js');
   const goal = goals.newGoal('25', kind);
   const score = (total, start = goal.date) => ({
     total,

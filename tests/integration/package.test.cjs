@@ -32,7 +32,7 @@ function fixture(t) {
 }
 
 test('安装包只包含运行文件和许可，包含嵌套的后台脚本，重复构建结果相同', async t => {
-  const { build } = await import('../scripts/package.mjs');
+  const { build } = await import('../../scripts/package.mjs');
   const { root } = fixture(t);
   const path = await build(root);
   assert.equal(path, join(root, 'dist', 'uni-law-2.3.4.zip'));
@@ -47,7 +47,7 @@ test('安装包只包含运行文件和许可，包含嵌套的后台脚本，�
 });
 
 test('拒绝越界路径和无效版本，打包失败保留已有 ZIP', async t => {
-  const { build } = await import('../scripts/package.mjs');
+  const { build } = await import('../../scripts/package.mjs');
   const { root, manifest, save } = fixture(t);
   const path = await build(root);
   const original = readFileSync(path);
