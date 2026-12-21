@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://github.com/mynameishongyu/uni-law"><img src="icons/icon-128.png" width="64" height="64" valign="middle" alt="UniLaw 翻页对勾图标"></a> UniLaw
+  <a href="https://github.com/mynameishongyu/uni-law"><img src="icons/icon-128.png" width="64" height="64" valign="middle" alt="UniLaw 猫头鹰图标"></a> UniLaw
 </h1>
 
 <p align="center">
