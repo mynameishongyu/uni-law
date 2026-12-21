@@ -79,14 +79,33 @@ export function createListCommand(api, storage, session, progress) {
     if (msg.kind === 'connect') return progress.connect(msg, sender);
     if (msg.kind === 'history' || msg.kind === 'clear-history') return progress.history(msg, sender);
     if (typeof msg.run !== 'string' || !msg.run) return false;
-    if (msg.kind === 'start') return job ? false : start(msg, sender);
+    if (msg.kind === 'start') {
+      if (!job) return start(msg, sender);
+      // 首次注册的回复丢失时允许同一文档确认原任务，不能覆盖已派发的记录。
+      return job.run === msg.run && job.document === sender.documentId &&
+        job.route === await platform.fingerprint(sender.url);
+    }
     if (!job || job.run !== msg.run || job.document !== sender.documentId) return false;
     if (msg.kind === 'checkpoint') return progress.checkpoint(id, job, sender.url, msg.state);
+    if (job.route !== await platform.fingerprint(sender.url)) return false;
     const owned = await children(id);
     if (msg.kind === 'status') {
-      return { pending: owned.length, confirmed: job.confirmed, missed: job.missed, records: job.records };
+      const stats = { pending: owned.length, confirmed: job.confirmed, missed: job.missed, records: job.records };
+      if (!msg.uncertain && (msg.known === undefined || msg.known === owned.length + job.confirmed + job.missed))
+        return stats;
+      const state = await storage.active(job);
+      if (!state || state.route !== job.route) return false;
+      const missed = state.seen.length - owned.length - job.confirmed;
+      if (missed < job.missed || owned.some(([, child]) => !state.seen.includes(child.article))) return false;
+      if (missed > job.missed) {
+        // 预登记后未留下在途记录，不能证明已打开或已完成。沿用重启时的未确认规则。
+        job.missed = missed;
+        await put(jobKey(id), job);
+        await storage.write(job, state);
+      }
+      return { ...stats, missed, seen: state.seen };
     }
-    if (msg.kind !== 'open' || job.route !== await platform.fingerprint(sender.url)) return false;
+    if (msg.kind !== 'open') return false;
     return openArticle(msg, sender.tab, job, owned);
   }
 

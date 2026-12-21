@@ -1,3 +1,4 @@
+import type { Command } from "../../protocol";
 import { createStorage } from './storage.ts';
 import { createSession } from './session.ts';
 import { createProgress } from './progress.ts';
@@ -45,7 +46,7 @@ export function startWorker(api: typeof chrome, storage = createStorage(api)) {
     });
   });
 
-  async function handle(msg: { kind: string; pageHash?: string }, sender: chrome.runtime.MessageSender) {
+  async function handle(msg: Command, sender: chrome.runtime.MessageSender) {
     if (!sender.tab || sender.frameId !== 0 || sender.id !== api.runtime.id || !sender.documentId)
       return false;
     if (msg.kind === 'connect' && sender.documentLifecycle && sender.documentLifecycle !== 'active') return false;
@@ -68,9 +69,10 @@ export function startWorker(api: typeof chrome, storage = createStorage(api)) {
     return false;
   }
   api.runtime.onMessage.addListener((msg, sender, reply) => {
+    if (!msg || typeof msg.kind !== 'string') return false;
     // 查询 UI 可能需要数秒，不占住后台页的接管、退出和清理队列。
     const enqueue = msg.kind === 'score' ? afterWrites : ordered;
-    enqueue(() => handle(msg, sender)).then(reply, () => reply(false));
+    enqueue(() => handle(msg, sender)).then(reply, () => reply(msg.kind === 'open' ? null : false));
     return true;
   });
 }

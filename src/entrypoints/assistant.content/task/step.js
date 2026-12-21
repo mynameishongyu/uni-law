@@ -75,6 +75,12 @@ export function createStep(services, { nav, pause, stop, finish, scheduleNext, r
     // 以文章 ID 去重，同名不同文仍可独立核对。收到后台回执后才移动游标。
     if (!t.seen.has(id)) {
       const ok = await request('open', { run: t.run, page: t.page, column: t.place?.label, url, title });
+      if (ok == null) {
+        if (!owns(t)) return;
+        t.uncertain = id;
+        if (current()) pause(t, '未收到开页回执，继续时将核对派发记录。');
+        return;
+      }
       if (!ok) {
         if (current()) pause(t, '未能在后台打开「' + title + '」，请检查扩展和详情页。', '未能在后台打开当前条目。');
         return;
@@ -112,9 +118,18 @@ export function createStep(services, { nav, pause, stop, finish, scheduleNext, r
         return;
       }
     }
-    const stats = await request('status', { run: t.run });
+    const stats = await request('status', { run: t.run, known: t.seen.size, uncertain: t.uncertain });
     if (!current()) return;
-    if (!stats || stats.pending + stats.confirmed + stats.missed !== t.seen.size) {
+    // 只有异常路径同步编号。恢复游标前仍要核对实时列表，不能仅因一次超时重发。
+    if (stats?.seen) {
+      t.seen = new Set(stats.seen);
+      if (t.uncertain && t.seen.has(t.uncertain)) {
+        t.advanceRecovered = true;
+        if (t.goal && t.goal.check !== 'resume') t.goal.check = 'article';
+      }
+      t.uncertain = undefined;
+    }
+    if (!stats || t.uncertain || stats.pending + stats.confirmed + stats.missed !== t.seen.size) {
       pause(t, connectionError);
       return;
     }
@@ -145,6 +160,10 @@ export function createStep(services, { nav, pause, stop, finish, scheduleNext, r
     if (!samePage(t, s)) {
       stop('页码或文章列表已改变，原任务已停止。');
       return;
+    }
+    if (t.advanceRecovered) {
+      t.cursor++;
+      t.advanceRecovered = false;
     }
     if (stats.pending && now - t.lastProgress >= 45000) {
       pause(t, '后台详情页等待超时，请检查未返回的页面。');
