@@ -31,7 +31,7 @@ function readSource(root, name) {
 export async function build(directory) {
   const root = realpathSync(directory);
   const output = join(root, '.output/chrome-mv3');
-  const manifest = JSON.parse(readSource(output, 'manifest.json'));
+  const manifest = JSON.parse(readSource(output, 'manifest.json').toString('utf8'));
   if (typeof manifest.version !== 'string' || !/^\d+(\.\d+){0,3}$/.test(manifest.version)) {
     throw new Error('无效的扩展版本号');
   }

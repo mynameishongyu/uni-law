@@ -41,7 +41,7 @@ pnpm dev
 | shadcn/ui 组件、主题和页面样式隔离 | [components/ui](../src/components/ui/)、[theme.css](../src/assets/styles/theme.css) 和 [panel.css](../src/assets/styles/panel.css) |
 | 后台消息分发与三类命令 | [background/worker.ts](../src/entrypoints/background/worker.ts) 和 [commands](../src/entrypoints/background/commands/) |
 | 会话、存储范围和历史归档 | [session.ts](../src/entrypoints/background/session.ts)、[storage.ts](../src/entrypoints/background/storage.ts) 和 [progress.ts](../src/entrypoints/background/progress.ts) |
-| Dexie 表结构、索引和旧数据迁移 | [database.ts](../src/entrypoints/background/database.ts) 和 [存储测试](../tests/integration/storage.test.cjs) |
+| Dexie 表结构、索引和旧数据迁移 | [database.ts](../src/entrypoints/background/database.ts) 和 [存储测试](../tests/integration/storage.test.ts) |
 
 新增脚本前请查看[架构说明](architecture.md)，核对运行环境、模块依赖和恢复流程。新增选项时，检查暂停、继续和切换栏目后能否保留本次选择。
 
@@ -67,7 +67,7 @@ pnpm typecheck
 pnpm test
 ```
 
-[测试指南](testing.md) 说明了各层覆盖范围、Chromium 安装方式、重启回归步骤和失败日志位置。
+`pnpm test` 用 Vitest 运行单元、集成和 React 组件测试。`pnpm test:watch` 监听改动，`pnpm test:coverage` 生成覆盖率报告。[测试指南](testing.md)说明了各层覆盖范围、Chromium 安装方式、重启回归步骤和失败日志位置。
 
 ## 打包与提交前检查
 
@@ -75,6 +75,7 @@ pnpm test
 
 ```sh
 pnpm build
+pnpm test:package
 pnpm test:e2e
 ```
 
@@ -86,7 +87,7 @@ WXT 从 `package.json` 读取版本并生成 `.output/chrome-mv3/manifest.json`�
 
 ## GitHub 自动检查与发布
 
-[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 依次执行类型检查、单元测试、集成测试、打包和 Chromium 端到端测试。任一步失败都会阻止后续发布。浏览器测试失败时可在运行页下载截图和日志。
+[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 依次执行类型检查、Vitest 测试与覆盖率统计、WXT 生产构建、ZIP 校验和 Playwright 端到端测试。任一步失败都会阻止后续发布。在运行页可下载覆盖率报告，浏览器测试失败时还会保存 HTML 报告、截图、日志和 Trace。
 
 | 触发方式 | 检查通过后 |
 | --- | --- |

@@ -18,8 +18,9 @@
 ```sh
 pnpm install --frozen-lockfile
 pnpm typecheck
-pnpm test
+pnpm test:coverage
 pnpm build
+pnpm test:package
 pnpm test:e2e
 ```
 

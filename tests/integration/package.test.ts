@@ -1,11 +1,9 @@
-'use strict';
-
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } = require('node:fs');
-const { tmpdir } = require('node:os');
-const { dirname, join } = require('node:path');
-const JSZip = require('jszip');
+import { expect, onTestFinished, test } from 'vitest';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import JSZip from 'jszip';
+import { build } from '../../scripts/package.mjs';
 
 const files = [
   'LICENSE', 'REACT-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
@@ -13,9 +11,9 @@ const files = [
   'content-scripts/assistant.js', 'background.js', 'content-scripts/capture.js',
 ];
 
-function fixture(t) {
+function fixture() {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'uni-law-test-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const output = join(root, '.output/chrome-mv3');
   for (const name of [...files, 'README.md', 'node_modules/tool/index.js', 'background.js.map', 'src/background/types.d.ts']) {
     const file = join(name === 'LICENSE' ? root : output, name);
@@ -34,31 +32,30 @@ function fixture(t) {
   return { root, output, manifest, save };
 }
 
-test('只打包 WXT 清单引用的脚本、图标与许可，重复构建结果相同', async t => {
-  const { build } = await import('../../scripts/package.mjs');
-  const { root, output } = fixture(t);
+test('只打包 WXT 清单引用的脚本、图标与许可，重复构建结果相同', async () => {
+  const { root, output } = fixture();
   const path = await build(root);
-  assert.equal(path, join(root, 'dist', 'uni-law-2.3.4.zip'));
+  expect(path).toBe(join(root, 'dist', 'uni-law-2.3.4.zip'));
   const bytes = readFileSync(path);
   const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
   const names = [...files, 'manifest.json'].sort();
-  assert.deepEqual(Object.keys(zip.files), names.map(name => 'uni-law/' + name));
+  expect(Object.keys(zip.files)).toStrictEqual(names.map(name => 'uni-law/' + name));
   for (const name of names) {
-    assert.deepEqual(await zip.file('uni-law/' + name).async('nodebuffer'), readFileSync(join(name === 'LICENSE' ? root : output, name)));
+    const file = join(name === 'LICENSE' ? root : output, name);
+    expect(await zip.file('uni-law/' + name).async('nodebuffer')).toStrictEqual(readFileSync(file));
   }
-  assert.deepEqual(readFileSync(await build(root)), bytes);
+  expect(readFileSync(await build(root))).toStrictEqual(bytes);
 });
 
-test('拒绝越界路径和无效版本，打包失败保留已有 ZIP', async t => {
-  const { build } = await import('../../scripts/package.mjs');
-  const { root, manifest, save } = fixture(t);
+test('拒绝越界路径和无效版本，打包失败保留已有 ZIP', async () => {
+  const { root, manifest, save } = fixture();
   const path = await build(root);
   const original = readFileSync(path);
   manifest.icons[16] = '../outside.png';
   save();
-  await assert.rejects(build(root), /无效的扩展路径/);
+  await expect(build(root)).rejects.toThrow(/无效的扩展路径/);
   manifest.version = '../invalid';
   save();
-  await assert.rejects(build(root), /无效的扩展版本号/);
-  assert.deepEqual(readFileSync(path), original);
+  await expect(build(root)).rejects.toThrow(/无效的扩展版本号/);
+  expect(readFileSync(path)).toStrictEqual(original);
 });

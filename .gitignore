@@ -5,3 +5,5 @@
 /.wxt/
 /.output/
 /web-ext.config.ts
+/coverage/
+/playwright-report/

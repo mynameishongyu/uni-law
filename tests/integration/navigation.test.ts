@@ -1,8 +1,6 @@
-'use strict';
-
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { content } = require('../helpers/extension.cjs');
+import { expect, test } from 'vitest';
+import { content } from '../helpers/extension';
+import { listSnapshot } from '../helpers/list';
 
 function navigation() {
   const { app, url } = content();
@@ -20,7 +18,10 @@ function navigation() {
     selected: 'A',
     signature: '35-A',
   };
-  const t = { column: s.column, selected: 'A', url: url.href };
+  const t = {
+    column: s.column, selected: 'A', url: url.href, page: s.page, cursor: 0,
+    transition: null, move: null, place: null, visited: new Set<string>(),
+  };
   nav.bindPage(t, s);
   return { t, s, nav, reasons };
 }
@@ -30,12 +31,12 @@ test('文章已就绪时延迟 15 秒或 60 秒检查翻页和刷新不误暂停
     const { nav, s, t, reasons } = navigation();
     t.transition = { kind: 'query', at: 0 };
     nav.transition(t, s, ms);
-    assert.equal(t.transition, null);
+    expect(t.transition).toBeNull();
     t.transition = { kind: 'flip', target: '36', at: 0 };
     nav.transition(t, { ...s, page: '36', signature: '36-A' }, ms);
-    assert.equal(t.page, '36');
-    assert.equal(t.transition, null);
-    assert.deepEqual(reasons, []);
+    expect(t.page).toBe('36');
+    expect(t.transition).toBeNull();
+    expect(reasons).toStrictEqual([]);
   }
 });
 
@@ -48,14 +49,14 @@ test('仍是旧正文、栏目或分页器缺失时不把临时状态作为完�
     { valid: false, column: '其他' },
   ]) {
     const temp = { ...s, ...patch };
-    assert.ok(nav.incomplete(t, temp));
-    assert.ok(!nav.changedColumn(t, temp));
+    expect(nav.incomplete(t, temp)).toBeTruthy();
+    expect(nav.changedColumn(t, temp)).toBeFalsy();
   }
-  assert.ok(nav.changedColumn(t, { ...s, selected: 'B' }));
+  expect(nav.changedColumn(t, { ...s, selected: 'B' })).toBeTruthy();
   t.transition = { kind: 'flip', target: '36', at: 0 };
   nav.transition(t, { ...s, page: '36' }, 60000);
-  assert.match(reasons[0], /翻页未确认/);
-  assert.equal(t.page, '35');
+  expect(reasons[0]).toMatch(/翻页未确认/);
+  expect(t.page).toBe('35');
 });
 
 test('切栏完成后即使延迟一分钟也先核验稳定的目标正文', () => {
@@ -66,18 +67,18 @@ test('切栏完成后即使延迟一分钟也先核验稳定的目标正文', ()
   const target = { ...s, page: '1', signature: '1-B', selected: 'B', column: '法律' };
   nav.waitColumn(t, target, 60000);
   nav.waitColumn(t, target, 61000);
-  assert.deepEqual(reasons, []);
-  assert.equal(t.selected, 'B');
-  assert.equal(t.move, null);
-  assert.equal(t.cursor, 0);
-  assert.equal(t.visited.size, 2);
+  expect(reasons).toStrictEqual([]);
+  expect(t.selected).toBe('B');
+  expect(t.move).toBeNull();
+  expect(t.cursor).toBe(0);
+  expect(t.visited.size).toBe(2);
 });
 
 test('有在途文章时先验证原积分，再等回执查分，达标不派发下一篇', async () => {
   const { app } = content();
   const date = app.goals.today(),
     range = { start: date, end: date };
-  const s = { list: [{}, {}], page: '1', selected: 'A', column: 'A', signature: 'entries', valid: true };
+  const s = { ...listSnapshot([{}, {}]), selected: 'A', signature: 'entries' };
   app.list.snapshot = () => s;
   const sequence = [];
   let pending = 1;
@@ -98,11 +99,11 @@ test('有在途文章时先验证原积分，再等回执查分，达标不派�
   t.seen.add('1');
   Object.assign(t.goal, { base: 90, total: 90, range, check: 'resume' });
   runner.tick(s);
-  await new Promise(setImmediate);
-  assert.equal(t.goal.check, 'article');
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(t.goal.check).toBe('article');
   pending = 0;
   runner.tick(s);
-  await new Promise(setImmediate);
-  assert.deepEqual(sequence, ['score', 'score', 'end']);
-  assert.equal(t.reached, true);
+  await new Promise<void>(resolve => setImmediate(resolve));
+  expect(sequence).toStrictEqual(['score', 'score', 'end']);
+  expect(t.reached).toBe(true);
 });
