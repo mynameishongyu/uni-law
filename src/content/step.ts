@@ -1,3 +1,6 @@
+import { platform } from '@/platform';
+import { goals } from '@/task/goals';
+import { nextWork } from '@/task/state';
 import type { createNavigation } from './navigation';
 import type { Hooks, Render, Services, Task } from './types';
 
@@ -7,10 +10,6 @@ type Actions = Hooks &
     owns: (t: Task) => boolean;
     scheduleNext: (t: Task, current: () => boolean) => void;
   };
-
-import { platform } from '@/platform';
-import { goals } from '@/task/goals';
-import { nextWork } from '@/task/state';
 
 // 单次推进只负责在当前快照上决定下一步。异步回执需区分任务归属和本轮是否仍在运行。
 export function createStep(
@@ -128,7 +127,7 @@ export function createStep(
       return;
     }
     if (!t.registered) {
-      const ok = await request('start', { run: t.run, goal: Boolean(t.goal), state: recovery.pack(t) });
+      const ok = await request('start', { run: t.run, state: recovery.pack(t) });
       t.registered = ok === true;
       if (!current()) return;
       if (!t.registered) {

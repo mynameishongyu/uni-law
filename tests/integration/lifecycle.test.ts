@@ -45,7 +45,7 @@ test('任意组合的派发、接管、中断、旧文档回写和清空历史�
       }
       attachTabs();
       await env.send(connect, list);
-      expect(await env.send({ kind: 'start', run, state: checkpoint, goal: false }, list)).toBe(true);
+      expect(await env.send({ kind: 'start', run, state: checkpoint }, list)).toBe(true);
       // 第一条必定有在途页。模型只根据输入事件更新，独立于后台返回的状态。
       const seen = new Set<string>();
       for (const [i, action] of ['a', ...events].entries()) {

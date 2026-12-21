@@ -1,8 +1,7 @@
 import type { Session } from '@/background/session';
 import type { Storage } from '@/background/storage';
 import { platform } from '@/platform';
-import type { Command, Sender } from '@/protocol';
-import { sendToPage } from '@/protocol';
+import { type Command, type Sender, sendToPage } from '@/protocol';
 
 export function createScoreTabs(api: typeof chrome, storage: Storage, session: Session) {
   const { inApp, isList, POINTS } = platform;

@@ -1,3 +1,5 @@
+import { expect, test, vi } from 'vitest';
+import { appBase as base, content, checkpoint as defaults, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
 
 function listFacts() {
@@ -9,9 +11,6 @@ function listFacts() {
     selected: state.selected,
   };
 }
-
-import { expect, test, vi } from 'vitest';
-import { appBase as base, content, checkpoint as defaults, worker } from '../helpers/extension';
 
 const sender = {
   frameId: 0,
@@ -55,7 +54,7 @@ async function start(
   tabs.sendMessage.mockResolvedValue('running');
   tabs.create.mockImplementation(async opts => ({ ...opts, id: 21 }));
   expect(await send({ ...connect, account }, sender)).toBeTruthy();
-  expect(await send(request('start', { goal: !!initial.goal, state: initial }), sender)).toBe(true);
+  expect(await send(request('start', { state: initial }), sender)).toBe(true);
 }
 
 test('回收后转交原任务和在途详情，拒绝旧文档写入，不重复派发', async () => {

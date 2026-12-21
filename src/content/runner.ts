@@ -1,16 +1,11 @@
 import type { Snapshot } from '@/content/pages/list';
-import type { Restored } from '@/protocol';
-import type { Mode } from '@/task/state';
-import type { Goal } from '@/types/storage';
-import type { Render, Services, Task } from './types';
-
-type StartOptions = { target: string; kind: Goal['kind']; multi: boolean; includeRead?: boolean };
-
 import { platform } from '@/platform';
+import type { Restored } from '@/protocol';
 import { goals } from '@/task/goals';
-import { controlAction, resumePosition } from '@/task/state';
+import { controlAction, type Mode, resumePosition, type TaskOptions } from '@/task/state';
 import { createNavigation } from './navigation';
 import { createStep } from './step';
+import type { Render, Services, Task } from './types';
 
 // 定时器只属于当前文档。后台负责持久化进度，接管时必须先核对原列表。
 export function createRunner(services: Services, { render, repaint }: Render) {
@@ -101,7 +96,7 @@ export function createRunner(services: Services, { render, repaint }: Render) {
     t.mode === 'running' &&
     t.account === runtime.account() &&
     (t.url === location.href || (t.position.kind === 'switch' && location.hash.startsWith(LIST)));
-  function start(s: Snapshot, settings: StartOptions) {
+  function start(s: Snapshot, settings: TaskOptions) {
     if (!s.valid) {
       notice = '列表或页码尚未就绪，请等加载完成后再试。';
       return;
@@ -247,7 +242,7 @@ export function createRunner(services: Services, { render, repaint }: Render) {
   }
 
   // 消息或定时器可能刚刚改变任务状态，只响应画面上对应的操作。
-  function control(expected: Mode, settings?: StartOptions) {
+  function control(expected: Mode, settings?: TaskOptions) {
     const action = controlAction(task?.mode ?? 'idle', expected);
     if (action === 'ignore') return;
     if (task && action === 'pause') pause(task, `手动暂停，已保留第 ${task.page} 页的进度。`);

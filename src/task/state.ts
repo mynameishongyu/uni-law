@@ -1,7 +1,8 @@
 import type { Stats } from '@/protocol';
-import type { Column, ProgressSnapshot } from '@/types/storage';
+import type { Column, Goal, ProgressSnapshot } from '@/types/storage';
 import type { RunningGoal } from './goals';
 
+export type TaskOptions = { target: string; kind: Goal['kind']; multi: boolean; includeRead?: boolean };
 export type Mode = 'idle' | 'running' | 'paused' | 'done';
 export type TaskData = Omit<ProgressSnapshot, 'goal' | 'visited' | 'restoring' | 'mode' | 'reason'> & {
   run: string;
@@ -35,7 +36,7 @@ export type SwitchColumn = {
   jumped?: boolean;
   timedOut?: boolean;
 };
-export type Position =
+type Position =
   | { kind: 'ready' }
   | Turn
   | SwitchColumn

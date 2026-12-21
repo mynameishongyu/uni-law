@@ -1,23 +1,21 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import type { Snapshot } from '@/content/pages/list';
+import { createDetail } from '@/content/pages/detail';
+import { createList, type Snapshot } from '@/content/pages/list';
+import { createPoints } from '@/content/pages/points';
 import type { createPanel as mountPanel } from '@/panel/mount';
 import type { Connection, Settings } from '@/panel/view-model';
-import type { PageMessage, Reply } from '@/protocol';
+import { platform } from '@/platform';
+import type { HistoryRequest, PageMessage } from '@/protocol';
 import type { Mode } from '@/task/state';
+import { createRecovery } from './recovery';
+import { createRunner } from './runner';
+import { createRuntime } from './runtime';
 
 type Link = Connection & { account: string };
 export type Context = Pick<
   ContentScriptContext,
   'onInvalidated' | 'addEventListener' | 'setTimeout' | 'setInterval' | 'isInvalid'
 >;
-
-import { createDetail } from '@/content/pages/detail';
-import { createList } from '@/content/pages/list';
-import { createPoints } from '@/content/pages/points';
-import { platform } from '@/platform';
-import { createRecovery } from './recovery';
-import { createRunner } from './runner';
-import { createRuntime } from './runtime';
 
 export function createPageServices() {
   const runtime = createRuntime();
@@ -48,9 +46,7 @@ export function startContent(ctx: Context, createPanel: typeof mountPanel, servi
   ) => {
     if (msg.kind === 'list-presence') reply(platform.isList(new URL(location.href)));
     if (msg.kind === 'query-points') {
-      points
-        .queryScore({ kind: msg.mode, range: msg.range, scope: msg.scope })
-        .then(reply, () => reply({ error: '未能读取“我的积分”查询结果。' }));
+      points.queryScore(msg).then(reply, () => reply({ error: '未能读取“我的积分”查询结果。' }));
       return true;
     }
     if (msg.kind === 'authorize') reply(connection?.ready ? runner.authorize(msg.run, msg.score) : 'paused');
@@ -141,14 +137,10 @@ export function startContent(ctx: Context, createPanel: typeof mountPanel, servi
     }
   }
 
-  type Clear = { scope: string; confirmed: true };
-  function historyRequest(kind: 'history'): Promise<Reply<'history'>>;
-  function historyRequest(kind: 'clear-history', data: Clear): Promise<boolean>;
-  async function historyRequest(kind: 'history' | 'clear-history', data?: Clear) {
-    if (!connection?.ready || connection.account !== runtime.account()) return false;
-    if (kind === 'history') return request(kind);
-    return data ? request(kind, data) : false;
-  }
+  const historyRequest: HistoryRequest = async (kind, ...args) => {
+    if (!connection?.ready || connection.account !== runtime.account()) return false as const;
+    return request(kind, ...args);
+  };
 
   function render() {
     if (ctx.isInvalid) return;

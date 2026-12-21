@@ -19,13 +19,13 @@ export function createListCommand(
   async function start(msg: Command<'start'>, sender: Sender) {
     const { id, windowId } = sender.tab;
     const client = await progress.client(sender);
-    if (!client || !msg.state) return false;
+    if (!client) return false;
     const route = await platform.fingerprint(sender.url);
     const next = {
       scope: client.scope,
       route,
       run: msg.run,
-      goal: !!msg.goal,
+      goal: Boolean(msg.state.goal),
       windowId,
       document: sender.documentId,
       confirmed: 0,
@@ -115,11 +115,7 @@ export function createListCommand(
         missed: job.missed,
         records: job.records,
       };
-      if (
-        !msg.uncertain &&
-        (msg.known === undefined || msg.known === owned.length + job.confirmed + job.missed)
-      )
-        return stats;
+      if (!msg.uncertain && msg.known === owned.length + job.confirmed + job.missed) return stats;
       const state = await storage.active(job);
       if (!state || state.route !== job.route) return false;
       const missed = state.seen.length - owned.length - job.confirmed;

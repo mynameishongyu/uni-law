@@ -88,7 +88,7 @@ test('标签被接管后停止自动关闭，同一记录只结算一次', async
   const url = `${base + platform.DETAIL}index?articleId=a`;
   tabs.sendMessage.mockResolvedValue('running');
   tabs.create.mockImplementation(async opts => ({ ...opts, id: 2 }));
-  const msg = { run: 'test', goal: false };
+  const msg = { run: 'test' };
   expect(await send({ kind: 'connect', account: 'sample' }, sender)).toBeTruthy();
   expect(
     await send({ ...msg, kind: 'start', state: { ...defaults, signature: 'test', visited: [] } }, sender)

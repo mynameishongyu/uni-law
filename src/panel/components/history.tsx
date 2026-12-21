@@ -19,11 +19,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import type { PanelActions } from '@/panel/app';
 import type { Connection } from '@/panel/view-model';
+import type { HistoryData, HistoryRequest } from '@/protocol';
 import type { HistoryRow } from '@/types/storage';
 
-type RequestProps = { request: PanelActions['historyRequest'] };
+type RequestProps = { request: HistoryRequest };
 
 function Record({ row }: { row: HistoryRow }) {
   return (
@@ -43,7 +43,7 @@ function Record({ row }: { row: HistoryRow }) {
 
 function HistoryContent({ request, back }: RequestProps & { back: RefObject<HTMLButtonElement | null> }) {
   const cancel = useRef<HTMLButtonElement>(null);
-  const [data, setData] = useState<{ scope: string; rows: HistoryRow[] } | null>(null);
+  const [data, setData] = useState<HistoryData | null>(null);
   const [message, setMessage] = useState('正在读取历史记录…');
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);

@@ -1,6 +1,6 @@
 import { safeParse } from 'valibot';
 import { platform } from '@/platform';
-import type { ConnectionResult, Sender } from '@/protocol';
+import type { Command, ConnectionResult, Sender } from '@/protocol';
 import { savedSchema } from '@/types/archive';
 import type { CheckpointResult, Job, ProgressSnapshot, SavedProgress } from '@/types/storage';
 import type { Session } from './session';
@@ -72,6 +72,7 @@ export function createProgress(storage: Storage, session: Session) {
     url: string,
     state: ProgressSnapshot
   ): Promise<CheckpointResult> {
+    if (job.goal !== Boolean(state.goal)) return false;
     const route = await fingerprint(url);
     if (job.route === route) return save(job, state);
     const blocked = await destination(id, job, route);
@@ -134,7 +135,7 @@ export function createProgress(storage: Storage, session: Session) {
     return record?.document === sender.documentId ? record : null;
   }
 
-  async function history(msg: { kind: string; scope?: string; confirmed?: boolean }, sender: Sender) {
+  async function history(msg: Command<'history' | 'clear-history'>, sender: Sender) {
     const owner = await client(sender);
     if (!owner) return false;
     const { scope } = owner;
@@ -157,10 +158,7 @@ export function createProgress(storage: Storage, session: Session) {
   }
 
   // 匹配原文档的标签，或在浏览器重启后接管没有活动所有者的进度。其他列表不能抢占。
-  async function connect(
-    msg: { account: string; discarded?: boolean },
-    sender: Sender
-  ): Promise<ConnectionResult> {
+  async function connect(msg: Command<'connect'>, sender: Sender): Promise<ConnectionResult> {
     const { id, windowId } = sender.tab;
     const scope = msg.account ? `account:${await fingerprint(msg.account)}` : `tab:${id}`;
     const route = await fingerprint(sender.url);

@@ -8,7 +8,7 @@ import { HistoryTrigger } from '@/panel/components/history';
 import { Owl } from '@/panel/components/owl';
 import { ProgressHeader, TaskSummary } from '@/panel/components/progress';
 import { TaskSettings } from '@/panel/components/settings';
-import type { HistoryRow } from '@/types/storage';
+import type { HistoryRequest } from '@/protocol';
 import { cn } from '@/utils/cn';
 import type { Connection, PanelView, Settings } from './view-model';
 
@@ -16,10 +16,7 @@ export interface PanelActions {
   controlTask: (mode: PanelView['mode'], settings: Settings) => void;
   stopTask: () => void;
   clearInputError: () => void;
-  historyRequest: {
-    (kind: 'history'): Promise<{ scope: string; rows: HistoryRow[] } | false>;
-    (kind: 'clear-history', data: { scope: string; confirmed: true }): Promise<boolean>;
-  };
+  historyRequest: HistoryRequest;
 }
 
 type PanelProps = {

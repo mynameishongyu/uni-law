@@ -5,7 +5,7 @@ import { createRuntime } from '@/content/runtime';
 import { platform } from '@/platform';
 
 const day = '2026-01-10';
-const options = { kind: 'total' as const, range: { start: day, end: day }, scope: null };
+const options = { mode: 'total' as const, range: { start: day, end: day }, scope: 'tab:1' };
 const summary = (score: string) => `2026年1月10日 至 2026年1月10日 全部积分 ${score} 分`;
 
 beforeEach(() => {

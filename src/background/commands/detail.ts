@@ -1,15 +1,15 @@
 import type { Session } from '@/background/session';
 import type { Storage } from '@/background/storage';
 import { platform } from '@/platform';
-import type { Command, Sender } from '@/protocol';
-import { sendToPage } from '@/protocol';
+import { type Command, type Sender, sendToPage } from '@/protocol';
+import type { Child } from '@/types/storage';
 
 export function createDetailCommand(api: typeof chrome, storage: Storage, session: Session) {
   const { detailId } = platform;
   const { childKey, jobKey, get, put } = storage;
   const { gate, settle } = session;
 
-  function safeTab(tab: chrome.tabs.Tab, rec: import('@/types/storage').Child) {
+  function safeTab(tab: chrome.tabs.Tab, rec: Child) {
     return (
       tab &&
       !tab.active &&

@@ -1,6 +1,16 @@
-import type { Context } from '@/content/controller';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
+import { onTestFinished, vi } from 'vitest';
+import { fakeBrowser } from 'wxt/testing/fake-browser';
+import { createDatabase } from '@/background/database';
+import { createStorage } from '@/background/storage';
+import { startWorker } from '@/background/worker';
+import { type Context, createPageServices, startContent } from '@/content/controller';
+import { createNavigation } from '@/content/navigation';
+import { createRunner } from '@/content/runner';
 import type { Hooks, Render } from '@/content/types';
+import { MATCH, platform } from '@/platform';
 import type { RequestBackground, ToBackground } from '@/protocol';
+import { goals } from '@/task/goals';
 import type { ProgressSnapshot } from '@/types/storage';
 
 export const checkpoint: ProgressSnapshot = {
@@ -24,18 +34,6 @@ export const checkpoint: ProgressSnapshot = {
 // 测试桩只实现当前用例需要的消息，业务代码仍受完整协议约束。
 export const stubRequest = (fn: (kind: keyof ToBackground, data?: object) => Promise<unknown>) =>
   fn as RequestBackground;
-
-import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
-import { onTestFinished, vi } from 'vitest';
-import { fakeBrowser } from 'wxt/testing/fake-browser';
-import { createDatabase } from '@/background/database';
-import { createStorage } from '@/background/storage';
-import { startWorker } from '@/background/worker';
-import { createPageServices, startContent } from '@/content/controller';
-import { createNavigation } from '@/content/navigation';
-import { createRunner } from '@/content/runner';
-import { MATCH, platform } from '@/platform';
-import { goals } from '@/task/goals';
 
 export const appBase = new URL('.', MATCH).href;
 

@@ -1,30 +1,32 @@
 import type { CheckpointResult, Goal, HistoryRow, ProgressSnapshot, SavedProgress } from '@/types/storage';
 
 export type Stats = { pending: number; confirmed: number; missed: number; records?: string[] };
-export type Status = Stats & { seen?: string[] };
+type Status = Stats & { seen?: string[] };
 export type Restored = { saved: SavedProgress; stats: Stats };
 export type ConnectionResult = { temporary?: boolean; blocked?: string } & (
   | Restored
   | { saved?: never; stats?: never }
 );
 export type Range = NonNullable<Goal['range']>;
-export type ScoreQuery = { mode: Goal['kind']; range?: Range };
+type ScoreQuery = { mode: Goal['kind']; range?: Range };
 export type Score = { total: number; date: string; range: Range };
-export type PendingScore = { waiting: true; opening?: number; reloading?: boolean };
+type PendingScore = { waiting: true; opening?: number; reloading?: boolean };
 export type Failure = { error: string };
 type Running = { run: string };
+type SnapshotMessage = Running & { state: ProgressSnapshot };
+export type HistoryData = { scope: string; rows: HistoryRow[] };
 type Account = { account: string };
 type Mode = 'running' | 'paused' | 'stopped';
 
 // 每个键一次定义负载和回复。false 是后台拒绝，open 的 null 表示通信中断，结果未知。
 export interface ToBackground {
   connect: [Account & { discarded?: boolean }, ConnectionResult];
-  start: [Running & { state: ProgressSnapshot; goal: boolean }, true | Failure];
+  start: [SnapshotMessage, true | Failure];
   status: [Running & { known: number; uncertain?: string }, Status];
-  checkpoint: [Running & { state: ProgressSnapshot }, CheckpointResult];
+  checkpoint: [SnapshotMessage, CheckpointResult];
   open: [Running & { url: string; title: string; column?: string; page: string }, true | null];
   end: [Running & { reason: string; status?: string }, boolean];
-  history: [undefined, { scope: string; rows: HistoryRow[] }];
+  history: [undefined, HistoryData];
   'clear-history': [{ scope: string; confirmed: true }, boolean];
   claim: [Account, true | 'waiting'];
   check: [Account, Mode];
@@ -52,11 +54,12 @@ export type PageMessage = {
   [P in keyof ToPage]: { kind: P } & (ToPage[P][0] extends undefined ? unknown : ToPage[P][0]);
 }[keyof ToPage];
 export type Reply<K extends keyof ToBackground> = ToBackground[K][1] | false;
-export type RequestBackground = <K extends keyof ToBackground>(
+export type RequestBackground<Keys extends keyof ToBackground = keyof ToBackground> = <K extends Keys>(
   kind: K,
   ...args: ToBackground[K][0] extends undefined ? [] : [ToBackground[K][0]]
 ) => Promise<Reply<K>>;
 
+export type HistoryRequest = RequestBackground<'history' | 'clear-history'>;
 export type Sender = { tab: { id: number; windowId: number }; documentId: string; url: string };
 export type ListMessage = Command<
   'start' | 'checkpoint' | 'open' | 'end' | 'connect' | 'status' | 'history' | 'clear-history'

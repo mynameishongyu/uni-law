@@ -2,10 +2,15 @@ import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff
 import { createRoot } from 'react-dom/client';
 import styles from '@/assets/styles/panel.css?inline';
 import { HistoryDialog } from '@/panel/components/history';
-import type { PanelActions } from './app';
-import { Panel } from './app';
-import type { Connection, PanelTask, Settings, Snapshot, TaskState } from './view-model';
-import { panelView } from './view-model';
+import { Panel, type PanelActions } from './app';
+import {
+  type Connection,
+  type PanelTask,
+  panelView,
+  type Settings,
+  type Snapshot,
+  type TaskState,
+} from './view-model';
 
 const defaults: Settings = { target: '', kind: 'delta', multi: false, includeRead: true };
 

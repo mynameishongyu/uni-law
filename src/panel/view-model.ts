@@ -1,19 +1,12 @@
 import type { Stats } from '@/protocol';
 import { goals } from '@/task/goals';
-import type { Mode } from '@/task/state';
+import type { Mode, TaskOptions } from '@/task/state';
 import type { Goal } from '@/types/storage';
 
-export type Settings = {
-  target: string;
-  kind: Goal['kind'];
-  multi: boolean;
-  includeRead: boolean;
-  explicitScope?: boolean;
-};
-
+export type Settings = Required<TaskOptions> & { explicitScope?: boolean };
 export type Connection = { ready: boolean; temporary?: boolean; message?: string };
 export type PanelTask = {
-  mode: 'running' | 'paused' | 'done';
+  mode: Exclude<Mode, 'idle'>;
   cursor: number;
   size: number;
   stats: Stats;
@@ -107,13 +100,13 @@ function taskSummary(s: Snapshot, t: PanelTask | null, connection: Connection, n
     lines.push(`累计确认 ${confirmed} 篇 · 未确认 ${missed} 篇`, hint);
   } else {
     hint =
-      connection?.message ||
+      connection.message ||
       notice ||
       (!s.valid
         ? '等待文章和页码加载'
         : s.empty
           ? '本栏目暂无文章，可开启自动切换栏目。'
-          : connection?.temporary
+          : connection.temporary
             ? '暂未识别账号，进度仅保留在本标签页。'
             : '');
     if (hint) lines.push(hint);
@@ -165,9 +158,9 @@ export function panelView(s: Snapshot, { task: t, notice, inputError }: TaskStat
         }
       : null;
   return {
-    mode: mode as Mode,
+    mode,
     button: buttons[mode],
-    disabled: (!action && !s.valid) || Boolean(!t && connection && !connection.ready),
+    disabled: (!action && !s.valid) || (!t && !connection.ready),
     inputError: !t && inputError,
     hasIssues: Boolean(t?.stats.missed),
     issues: issueText(t?.stats),
@@ -200,5 +193,5 @@ export function panelView(s: Snapshot, { task: t, notice, inputError }: TaskStat
       caution: warn,
       ...(t?.goal ? goalView(t.goal) : plain),
     },
-  };
+  } as const;
 }

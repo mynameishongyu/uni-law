@@ -38,7 +38,7 @@ test('历史写入失败时仍保存暂停进度，主动停止后不能恢复�
   expect((await worker(env).send(connect, sender)).saved).toBeUndefined();
 });
 
-test('快照白名单丢弃文章和账号字段，错误游标不能覆盖上一版', async () => {
+test('快照白名单丢弃文章和账号字段，无效进度或中途切换任务类型不能覆盖原记录', async () => {
   const state = {
     ...defaults,
     title: '不应持久化的标题',
@@ -54,6 +54,7 @@ test('快照白名单丢弃文章和账号字段，错误游标不能覆盖上�
     { cursor: -1 },
     { cursor: 5 },
     { goal: { target: 10 } },
+    { goal: { kind: 'total', date: defaults.day, target: 10, total: null, base: null } },
     { visited: 'x' },
     { mode: 'done' },
     { flippingTo: '2', movingTo: { key: 'b', section: 'b', label: 'b' } },

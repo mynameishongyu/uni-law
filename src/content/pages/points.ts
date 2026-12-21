@@ -1,12 +1,10 @@
 import type { Runtime } from '@/content/runtime';
-import type { Range, ToPage } from '@/protocol';
-import type { Goal } from '@/types/storage';
-
-type Query = { kind: Goal['kind']; range?: Range | null; scope?: string | null };
-type Result = ToPage['query-points'][1];
-
 import { platform } from '@/platform';
+import type { ToPage } from '@/protocol';
 import { goals } from '@/task/goals';
+
+type Query = ToPage['query-points'][0];
+type Result = ToPage['query-points'][1];
 
 export function createPoints(runtime: Runtime) {
   const { POINTS } = platform;
@@ -46,12 +44,12 @@ export function createPoints(runtime: Runtime) {
 
   // 看见一次查询结果更新后才允许推进。未更新的旧数字不能作本次回执。
   let querying = false;
-  async function queryScore({ kind, range, scope }: Query): Promise<Result> {
+  async function queryScore({ mode, range, scope }: Query): Promise<Result> {
     if (!onPoints()) return { error: '积分页已离开，请检查后继续。' };
     if (querying || spinning() || !shown(scoreArea).length) return { waiting: true };
     if (typing() && document.hasFocus()) return { error: '积分页正在编辑，待页面稳定后继续。' };
     const user = runtime.account();
-    if (scope?.startsWith('account:')) {
+    if (scope.startsWith('account:')) {
       if (!user) return { waiting: true };
       if (`account:${await platform.fingerprint(user)}` !== scope)
         return { error: '积分页账号不一致，已暂停。' };
@@ -66,7 +64,7 @@ export function createPoints(runtime: Runtime) {
     )
       return { error: filterHelp };
     const selectedRange = currentRange;
-    if (kind === 'total' && selectedRange.start !== day)
+    if (mode === 'total' && selectedRange.start !== day)
       return { error: '当日总分需要将起止日期都设为今天，请调整后继续。' };
     if (range && !equalRange(range, selectedRange))
       return { error: `查询区间发生变化，请恢复 ${range.start} 至 ${range.end} 后继续。` };
@@ -76,6 +74,7 @@ export function createPoints(runtime: Runtime) {
     querying = true;
     try {
       const before = rangeNow();
+      const beforeKey = JSON.stringify(before);
       const waiting = () => spinning() || disabled(btn) || btn.classList.contains('ant-btn-loading');
       return await new Promise<Result>(resolve => {
         let timer: ReturnType<typeof setTimeout>,
@@ -123,7 +122,7 @@ export function createPoints(runtime: Runtime) {
           } else {
             const score = rangeNow(),
               key = JSON.stringify(score);
-            if (score && key !== JSON.stringify(before)) updated = true;
+            if (score && key !== beforeKey) updated = true;
             if (key !== last) {
               last = key;
               stableSince = 0;
