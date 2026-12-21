@@ -13,7 +13,7 @@ export function createStorage(api: typeof chrome, db = createDatabase(api.storag
   const temporary = (scope: string) => scope.startsWith('tab:');
 
   async function get<K extends keyof StorageRecords>(key: K): Promise<StorageRecords[K] | undefined> {
-    return ((await store.get(key)) as StorageRecords)[key];
+    return ((await store.get(key)) as StorageRecords)[key] ?? undefined;
   }
 
   const put = <K extends keyof StorageRecords>(key: K, value: StorageRecords[K]) =>
@@ -21,7 +21,10 @@ export function createStorage(api: typeof chrome, db = createDatabase(api.storag
 
   async function entries<K extends keyof StorageRecords>(prefix: K) {
     const records = await store.get(null);
-    return Object.entries(records).filter(([key]) => key.startsWith(prefix)) as [string, StorageRecords[K]][];
+    return Object.entries(records).filter(([key, value]) => key.startsWith(prefix) && value != null) as [
+      string,
+      StorageRecords[K],
+    ][];
   }
 
   async function active(job: Job) {

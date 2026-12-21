@@ -4,7 +4,7 @@ import type { Storage } from './storage';
 
 export function createSession(api: typeof chrome, storage: Storage) {
   // 每个列表文档只拥有自己的任务和后台页。会话存储可跨 service worker 休眠保留。
-  const { store, jobKey, childKey, get, put, entries, active, write } = storage;
+  const { store, jobKey, childKey, get, entries, active, write } = storage;
 
   // 创建、认领、回收和统计串行提交，避免新页先于所有权记录到达或重复结算。
   let tail: Promise<unknown> = Promise.resolve();
@@ -42,20 +42,21 @@ export function createSession(api: typeof chrome, storage: Storage) {
       rec = await get(key);
     if (!rec) return;
     const job = await get(jobKey(rec.owner));
-    if (job && job.run === rec.run) {
-      if (reason) {
-        job.missed++;
-        job.records.unshift(
-          `${rec.column ? `${rec.column} · ` : ''}第 ${rec.page} 页「${rec.title}」${reason}`
-        );
-        if (job.records.length > 20) job.records.pop();
-      } else job.confirmed++;
-      await put(jobKey(rec.owner), job);
-    }
-    await store.remove(key);
-    if (job && job.run === rec.run) {
+    if (!job || job.run !== rec.run) return store.remove(key);
+    if (reason) {
+      job.missed++;
+      job.records.unshift(
+        `${rec.column ? `${rec.column} · ` : ''}第 ${rec.page} 页「${rec.title}」${reason}`
+      );
+      if (job.records.length > 20) job.records.pop();
+    } else job.confirmed++;
+    // 用同一次会话写入更新计数并撤销归属。后台即使在清理空键前终止，迟到的关闭事件也不会再次结算。
+    await store.set({ [jobKey(rec.owner)]: job, [key]: null });
+    try {
       const state = await active(job);
       if (state) await write(job, state);
+    } finally {
+      await store.remove(key);
     }
   }
   // 慢查询只等当前写入完成，不阻塞后续的用户接管和任务清理。

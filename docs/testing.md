@@ -56,7 +56,7 @@ pnpm test:e2e
 
 [故障测试](../tests/e2e/restart.spec.ts)在临时浏览器中模拟进度和历史均不可写，再恢复进度表。检查错误提示、自动重试以及重启后的暂停状态。
 
-[导航测试](../tests/e2e/navigation.spec.ts)使用[模拟栏目](../tests/fixtures/columns.html)，覆盖首页进入列表、自动切栏后暂停刷新、两个任务汇合、旧标签离开和积分任务冲突解除。详情页的账号迟到、授权后换号及关闭前换号由[页面测试](../tests/integration/detail.test.ts)和[后台测试](../tests/integration/ownership.test.ts)配合验证。
+[导航测试](../tests/e2e/navigation.spec.ts)使用模拟列表和[模拟栏目](../tests/fixtures/columns.html)，覆盖自动翻页、首页进入列表、自动切栏后暂停刷新、两个任务汇合、旧标签离开和积分任务冲突解除。详情页的账号迟到、授权后换号及关闭前换号由[页面测试](../tests/integration/detail.test.ts)和[后台测试](../tests/integration/ownership.test.ts)配合验证。
 
 ## 排查浏览器测试失败
 

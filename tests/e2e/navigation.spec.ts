@@ -80,3 +80,24 @@ test('积分任务首次注册被拒绝，解除冲突后可以继续启动', as
   await other.panel.press('继续任务');
   await other.panel.expectText('等待“我的积分”页面就绪');
 });
+
+test('自动翻页会触发分页器，列表更新后才结束任务', async ({ extension }) => {
+  const { page, panel, opened } = extension;
+  const next = page.locator('.ant-pagination-next');
+  await next.evaluate(arrow => {
+    arrow.setAttribute('aria-disabled', 'false');
+    arrow.addEventListener(
+      'click',
+      () => {
+        arrow.setAttribute('aria-disabled', 'true');
+        document.querySelectorAll<HTMLElement>('.ant-pagination-item')[1]?.click();
+      },
+      { once: true }
+    );
+  });
+  await panel.press('已读文章也核对点赞', 'switch');
+  await panel.press('开启自动化');
+  await expect(page.locator('.ant-pagination-item-active')).toHaveText('2');
+  await panel.expectText('自动化已完成');
+  expect(opened).toHaveLength(0);
+});

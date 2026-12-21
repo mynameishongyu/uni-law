@@ -28,7 +28,7 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 2. [content/runner.ts](../src/content/runner.ts) 控制任务生命周期、定时器和进度保存。[step.ts](../src/content/step.ts) 每轮检查任务归属、积分、当前列表和在途数量，决定是否派发文章或交给 [navigation.ts](../src/content/navigation.ts) 翻页、切换栏目。
 3. [pages/list.ts](../src/content/pages/list.ts) 读取页面和文章地址。后台的 [commands/list.ts](../src/background/commands/list.ts) 校验地址、任务和并发上限，先保存文章编号，再创建后台标签页。浏览器明确拒绝创建时撤销这次记录。
 4. [pages/detail.ts](../src/content/pages/detail.ts) 向 [commands/detail.ts](../src/background/commands/detail.ts) 认领详情页。绑定账号的任务在认领、点赞和关闭前都核对详情页账号。身份未加载时等待，账号不符时交还用户并记为未确认。激活、移窗、固定或发声也会触发接管。
-5. [session.ts](../src/background/session.ts) 串行处理认领、结算和清理，列表通过 `status` 获取统计。积分任务由 [commands/points.ts](../src/background/commands/points.ts) 找到同窗口的积分页，交给 [pages/points.ts](../src/content/pages/points.ts) 查询和 [goals.ts](../src/task/goals.ts) 计算。慢查询等待已有写入完成，查询期间仍可处理接管事件。
+5. [session.ts](../src/background/session.ts) 串行处理认领、结算和清理。结算时同一次会话写入更新计数并清空详情页归属，后台被终止后再收到关页通知也不会重复计数。列表通过 `status` 获取统计。积分任务由 [commands/points.ts](../src/background/commands/points.ts) 找到同窗口的积分页，交给 [pages/points.ts](../src/content/pages/points.ts) 查询和 [goals.ts](../src/task/goals.ts) 计算。慢查询等待已有写入完成，查询期间仍可处理接管事件。
 
 ## 开页后没有收到回复
 

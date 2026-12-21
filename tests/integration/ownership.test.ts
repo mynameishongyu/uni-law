@@ -152,3 +152,24 @@ test.each(['无法解析', '创建失败'])('%s 时面板显示标题，进度�
   const serialized = JSON.stringify([await env.db.progress.toArray(), rows]);
   expect(serialized).not.toMatch(/案例|模拟内部标题|下一行/);
 });
+
+test.each(['close', 'release'])('%s 计数写入后后台中断，重新唤醒不能再结算同一个详情页', async kind => {
+  const env = await setup();
+  expect(await env.send(open, tab(1))).toBe(true);
+  const detail = { ...tab(3), url: open.url };
+  env.tabs.get.mockResolvedValue({ ...detail.tab, active: false, url: open.url });
+  expect(await env.send({ kind: 'claim', account: connect.account }, detail)).toBe(true);
+  env.tabs.sendMessage.mockResolvedValueOnce('running').mockResolvedValueOnce(true);
+  // 让写入会话统计后的下一步无法执行，再从原有会话启动后台。
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(env.session, 'remove').mockRejectedValueOnce(new Error('后台已终止'));
+  await env.send({ kind, account: connect.account }, detail);
+  const next = worker(env, env.session);
+  next.listeners.removed!(3);
+  const expected = { confirmed: kind === 'close' ? 1 : 0, missed: kind === 'release' ? 1 : 0 };
+  expect(await next.send({ kind: 'status', run: start.run, known: 1 }, tab(1))).toMatchObject({
+    ...expected,
+    pending: 0,
+  });
+  expect((await next.send(connect, tab(1))).saved).toMatchObject({ ...expected, seen: ['1'] });
+});
