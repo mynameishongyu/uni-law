@@ -29,9 +29,10 @@ export function createRecovery(list: List) {
     const r = t.position,
       now = Date.now();
     if (r.kind !== 'locate') return;
-    const target = t.flippingTo || t.page;
+    const page = typeof r.target === 'string' ? r.target : undefined;
+    const target = page ?? t.page;
     const fail = () => pause(t, `无法确认原栏目第 ${target} 页，请核对栏目、页码和文章后继续。`);
-    const destination = t.movingTo?.key === s.selected ? t.movingTo : undefined;
+    const destination = typeof r.target === 'object' && r.target.key === s.selected ? r.target : undefined;
     const ready = destination
       ? s.valid &&
         s.page === '1' &&
@@ -61,14 +62,8 @@ export function createRecovery(list: List) {
       } else if (now - r.since >= 15000) fail();
       return;
     }
-    if (destination) {
-      t.column = s.column;
-      t.place = t.movingTo;
-      t.selected = s.selected;
-      t.visited.add(s.selected);
-      nav.bindPage(t, s);
-    } else if (s.page === t.flippingTo && !matches) {
-      nav.bindPage(t, s);
+    if (destination || (s.page === page && !matches)) {
+      nav.bindPage(t, s, destination);
     } else if (matches && s.page === t.page && s.list.length === t.size) {
       t.signature = s.signature;
     } else {

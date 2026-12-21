@@ -28,8 +28,8 @@ const snapshot = v.object({
   includeRead: v.boolean(),
   multi: v.boolean(),
   place: v.nullish(column),
-  movingTo: v.nullish(column),
-  flippingTo: v.optional(page),
+  // 同一时刻只可能在翻页或切栏。目标分别是页码或栏目。
+  destination: v.optional(v.union([page, column])),
   visited: v.array(word),
   reason: v.string(),
   restoring: v.boolean(),
@@ -39,7 +39,6 @@ const snapshot = v.object({
 export type ProgressSnapshot = v.InferOutput<typeof snapshot>;
 const valid = (data: ProgressSnapshot) =>
   data.cursor <= data.size &&
-  !(data.flippingTo && data.movingTo) &&
   (!data.goal ||
     (data.goal.base === null ? data.goal.total === null : data.goal.total !== null && !!data.goal.range));
 export const checkpointSchema = v.pipe(snapshot, v.check(valid));

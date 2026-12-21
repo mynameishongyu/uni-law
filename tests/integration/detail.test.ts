@@ -66,3 +66,24 @@ test('关闭请求发出后换号，最终确认会拒绝关闭', async () => {
   account.mockReturnValue('other');
   expect(detail.confirmClose(url)).toBe(false);
 });
+
+test.each(['claim', 'check', 'close'])('等待 %s 时用户接管，迟到的回复不能恢复自动操作', async phase => {
+  const { detail, request, tick, click, url } = detailPage(phase === 'close');
+  const pending = Promise.withResolvers<true | 'running'>();
+  request.mockImplementation(async kind => {
+    if (kind === phase) return pending.promise;
+    return kind === 'check' ? 'running' : true;
+  });
+  detail.enter();
+  await tick();
+  await tick(2000);
+  await tick();
+  expect(request.mock.calls.filter(([kind]) => kind === phase)).toHaveLength(1);
+  detail.leave();
+  pending.resolve(phase === 'check' ? 'running' : true);
+  await tick(2000);
+  detail.leave();
+  expect(request.mock.calls.filter(([kind]) => kind === 'release')).toHaveLength(1);
+  expect(click).not.toHaveBeenCalled();
+  expect(detail.confirmClose(url)).toBe(false);
+});

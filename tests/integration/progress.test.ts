@@ -190,7 +190,7 @@ test('翻页指令已发出但尚未确认时回收，重载到原页后只补�
     ...state,
     day: app.goals.today(Date.now()),
     cursor: 2,
-    flippingTo: '36',
+    destination: '36',
   });
   const data = await env.send({ ...connect, discarded: true }, reload);
   const t = app.recovery.restore(data, connect.account);
@@ -214,6 +214,34 @@ test('翻页指令已发出但尚未确认时回收，重载到原页后只补�
   expect(t.position.kind).toBe('ready');
   expect(t.page).toBe('36');
   expect(t.cursor).toBe(0);
+});
+
+test('切栏途中刷新，确认目标栏目后从第一页开始并清除恢复目标', async () => {
+  const { app } = content();
+  const env = worker();
+  const column = { section: '新分组', label: '动态', key: 'new' };
+  await start(env, connect.account, { ...state, day: app.goals.today(Date.now()), destination: column });
+  const task = app.recovery.restore(await env.send(connect, reload), connect.account);
+  const nav = app.createNavigation({});
+  const page = {
+    ...listSnapshot([{}]),
+    bar: {} as HTMLElement,
+    selected: column.key,
+    column: column.section,
+  };
+  const locate = () => app.recovery.locate(task, page, nav, () => true, expect.fail);
+  app.list.matchesBreadcrumb = () => false;
+  await locate();
+  expect(task.position.kind).toBe('locate');
+  expect(app.recovery.pack(task).destination).toEqual(column);
+  expect(task.cursor).toBe(state.cursor);
+  app.list.matchesBreadcrumb = () => true;
+  await locate();
+  if (task.position.kind === 'locate') task.position.stable = Date.now() - 700;
+  await locate();
+  expect(task).toMatchObject({ place: column, page: '1', cursor: 0, position: { kind: 'ready' } });
+  expect(task.visited.has(column.key)).toBe(true);
+  expect(app.recovery.pack(task).destination).toBeUndefined();
 });
 
 test('历史保留最近 100 条，按账号清空后另一个账号仍可查看原记录', async () => {

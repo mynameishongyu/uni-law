@@ -15,6 +15,14 @@ export type RunningGoal = Goal & {
 const today = (now: number) => new Date(now + 8 * 3600 * 1000).toISOString().slice(0, 10);
 const equalRange = (a: Range | null, b: Range | null) => !!a && !!b && a.start === b.start && a.end === b.end;
 
+// 持久化和手动继续只沿用积分基线与筛选条件，重新查询时不复用标签页及轮询状态。
+function snapshot({ kind, target, date, base, total, range }: Goal): Goal {
+  return { kind, target, date, base, total, range };
+}
+function beginCheck(goal: Goal, check: 'initial' | 'resume'): RunningGoal {
+  return { ...snapshot(goal), check, after: 0, checkedAt: 0 };
+}
+
 // 同一任务的基线只取一次。核对结果和达标判断共用一个数值。
 function newGoal(input: string, kind: Goal['kind'], now: number): RunningGoal | Failure | null {
   const value = input.trim().replace(/，/g, ',');
@@ -22,16 +30,7 @@ function newGoal(input: string, kind: Goal['kind'], now: number): RunningGoal | 
   const target = Number(value.replaceAll(',', ''));
   if (!/^(?:[1-9]\d*|[1-9]\d{0,2}(?:,\d{3})+)$/.test(value) || !Number.isSafeInteger(target))
     return { error: '请填写正整数目标分数，或留空取消分数限制。' };
-  return {
-    kind,
-    target,
-    date: today(now),
-    base: null,
-    total: null,
-    check: 'initial',
-    after: 0,
-    checkedAt: 0,
-  };
+  return beginCheck({ kind, target, date: today(now), base: null, total: null }, 'initial');
 }
 const progress = (g: Goal) => (g.total ?? 0) - (g.kind === 'delta' ? (g.base ?? 0) : 0);
 const remaining = (g: Goal) => Math.max(0, g.target - progress(g));
@@ -57,4 +56,4 @@ function updateGoal(g: RunningGoal, score: Score, now: number) {
   return '';
 }
 
-export const goals = { today, equalRange, newGoal, progress, remaining, updateGoal };
+export const goals = { today, equalRange, newGoal, snapshot, beginCheck, progress, remaining, updateGoal };

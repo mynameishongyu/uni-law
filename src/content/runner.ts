@@ -157,16 +157,8 @@ export function createRunner(services: Services, { render, repaint }: Render) {
     t.lastProgress = Date.now();
     t.expanding = '';
 
-    if (!t.goal) t.day = goals.today(Date.now());
-    if (t.goal) {
-      // 继续时保留原基线，允许重新连接用户修正后的积分页。
-      t.goal.check = t.registered ? 'resume' : 'initial';
-      t.goal.tabId = undefined;
-      t.goal.reloading = t.goal.triedOpen = false;
-      t.goal.waitAt = 0;
-      t.goal.opening = undefined;
-      t.goal.after = 0;
-    }
+    if (t.goal) t.goal = goals.beginCheck(t.goal, t.registered ? 'resume' : 'initial');
+    else t.day = goals.today(t.lastProgress);
     t.position = resumePosition(
       t.position,
       t.lastProgress,

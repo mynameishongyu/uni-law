@@ -57,7 +57,8 @@ test('快照白名单丢弃文章和账号字段，无效进度或中途切换�
     { goal: { kind: 'total', date: defaults.day, target: 10, total: null, base: null } },
     { visited: 'x' },
     { mode: 'done' },
-    { flippingTo: '2', movingTo: { key: 'b', section: 'b', label: 'b' } },
+    { destination: '0' },
+    { destination: { section: 'b', label: 'b' } },
   ]) {
     expect(await env.send({ kind: 'checkpoint', run, state: { ...state, ...patch } }, sender)).toBe(false);
   }

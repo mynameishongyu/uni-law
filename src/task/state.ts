@@ -4,7 +4,10 @@ import type { RunningGoal } from './goals';
 
 export type TaskOptions = { target: string; kind: Goal['kind']; multi: boolean; includeRead?: boolean };
 export type Mode = 'idle' | 'running' | 'paused' | 'done';
-export type TaskData = Omit<ProgressSnapshot, 'goal' | 'visited' | 'restoring' | 'mode' | 'reason'> & {
+export type TaskData = Omit<
+  ProgressSnapshot,
+  'goal' | 'visited' | 'restoring' | 'destination' | 'mode' | 'reason'
+> & {
   run: string;
   mode: Exclude<Mode, 'idle'>;
   position: Position;
@@ -40,7 +43,14 @@ type Position =
   | { kind: 'ready' }
   | Turn
   | SwitchColumn
-  | { kind: 'locate'; since: number; stable?: number; stamp?: string; jumped?: boolean };
+  | {
+      kind: 'locate';
+      target?: ProgressSnapshot['destination'];
+      since: number;
+      stable?: number;
+      stamp?: string;
+      jumped?: boolean;
+    };
 
 // 运行模式和页面位置独立。暂停不会丢弃尚未完成的翻页或切栏。
 export function controlAction(mode: Mode, expected: Mode) {
@@ -60,7 +70,7 @@ export function resumePosition(
     case 'ready':
       return position;
     case 'locate':
-      return { kind: 'locate', since: now };
+      return { kind: 'locate', target: position.target, since: now };
     case 'switch':
       if (position.timedOut && originalColumn && originalPage) return { kind: 'ready' };
       return { ...position, at: now, stable: 0, jumped: false, timedOut: false };

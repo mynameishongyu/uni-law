@@ -52,7 +52,7 @@ export function createList(runtime: Runtime) {
     const index = entries.findIndex(e => e.key === current);
     const crumbs = shown('.ant-breadcrumb-link').map(text);
     const hidden = groups.find(g => g.expand && crumbs.includes(g.section));
-    return { groups, entries, index, current: entries[index], next: entries[index + 1], hidden };
+    return { groups, current: entries[index], next: entries[index + 1], hidden };
   }
   function inMenu(el: Element) {
     return el?.closest?.(`${card} ${item}`);
@@ -75,14 +75,15 @@ export function createList(runtime: Runtime) {
     const page = bars.length ? text(bar?.querySelector('.ant-pagination-item-active')) : '1';
     const arrow = bar?.querySelector<HTMLElement>('.ant-pagination-next');
     const column = shown('.ant-breadcrumb').map(text).join('|');
+    const titles = list.map(name);
     const signature = JSON.stringify(
-      list.map(h => [name(h), h.querySelector<HTMLAnchorElement>('a[href]')?.href || ''])
+      list.map((h, i) => [titles[i], h.querySelector<HTMLAnchorElement>('a[href]')?.href || ''])
     );
     const readFlags = list.map(read);
     const selection = selectedColumn();
     const noArticles = list.length === 0 && empty();
     const valid =
-      /^[1-9]\d*$/.test(page) && (list.length > 0 || noArticles) && list.every(name) && !spinning();
+      /^[1-9]\d*$/.test(page) && (list.length > 0 || noArticles) && titles.every(Boolean) && !spinning();
     return {
       list,
       firstRow: list[0] && rows.get(list[0]),

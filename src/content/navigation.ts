@@ -1,5 +1,6 @@
 import type { Snapshot } from '@/content/pages/list';
 import { columnAction, pageAction, samePage, turnAction } from '@/task/navigation';
+import type { Column } from '@/types/storage';
 import type { Hooks, Services, Task } from './types';
 // 一次只推进一个页面或栏目。等待目标列表稳定后才重置游标。
 export function createNavigation({ list, runtime }: Services, { pause, stop, finish }: Hooks) {
@@ -30,8 +31,16 @@ export function createNavigation({ list, runtime }: Services, { pause, stop, fin
       hint: `正在核对第 ${s.page} 页`,
     };
   }
-  function bindPage(t: Task, s: Snapshot) {
+  function bindPage(t: Task, s: Snapshot, column?: Column) {
     Object.assign(t, pageState(s));
+    if (!column) return;
+    t.url = location.href;
+    t.column = s.column;
+    t.selected = s.selected;
+    t.place = column;
+    t.visited.add(column.key);
+    t.expanding = '';
+    t.invalidAt = 0;
   }
 
   // 刷新前记住目标页。只有页码和内容都匹配才允许继续。
@@ -199,15 +208,7 @@ export function createNavigation({ list, runtime }: Services, { pause, stop, fin
       case 'arrived':
         break;
     }
-    t.url = location.href;
-    t.column = s.column;
-    t.selected = s.selected;
-    t.place = dest;
-    t.visited.add(dest.key);
-
-    t.expanding = '';
-    t.invalidAt = 0;
-    bindPage(t, s);
+    bindPage(t, s, dest);
     if (t.goal) t.goal.check = 'column';
   }
 

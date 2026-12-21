@@ -16,7 +16,7 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 
 ## 修改规则从哪里开始
 
-- [task](../src/task/) 根据传入的时间和页面事实决定下一步。运行模式与页面位置分别表示，翻页、切栏、恢复定位互斥。这里只依赖数据，不访问网页、扩展 API 或数据库。
+- [task](../src/task/) 根据传入的时间和页面事实决定下一步。运行模式与页面位置分别表示，翻页、切栏、恢复定位互斥。未完成的导航只保存一个目标，翻页时为页码，切栏时为栏目。这里只依赖数据，不访问网页、扩展 API 或数据库。
 - [content](../src/content/) 负责监听、定时器和执行动作。[pages](../src/content/pages/) 操作真实控件。页面派发、点击和关闭前重新核对，异步回复必须仍属于原任务。
 - [panel](../src/panel/) 把任务状态转为展示数据，表单和弹窗保留在 React 内。通用组件由 shadcn CLI 管理。
 - [protocol.ts](../src/protocol.ts) 分开定义两个方向的请求与回复。后台向已登记的列表、详情和积分页发送指令时使用文档 ID，防止刷新后的新文档收到旧操作。
@@ -27,7 +27,7 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 1. [app.tsx](../src/panel/app.tsx) 组合[通用组件](../src/components/ui/)和[业务组件](../src/panel/components/)，将用户操作交给页面控制器。[view-model.ts](../src/panel/view-model.ts) 用列表快照和任务状态计算进度、按钮、警告和读屏摘要。
 2. [content/runner.ts](../src/content/runner.ts) 控制任务生命周期、定时器和进度保存。[step.ts](../src/content/step.ts) 每轮检查任务归属、积分、当前列表和在途数量，决定是否派发文章或交给 [navigation.ts](../src/content/navigation.ts) 翻页、切换栏目。
 3. [pages/list.ts](../src/content/pages/list.ts) 读取页面和文章地址。后台的 [commands/list.ts](../src/background/commands/list.ts) 校验地址、任务和并发上限，先保存文章编号，再创建后台标签页。浏览器明确拒绝创建时撤销这次记录。
-4. [pages/detail.ts](../src/content/pages/detail.ts) 向 [commands/detail.ts](../src/background/commands/detail.ts) 认领详情页。绑定账号的任务在认领、点赞和关闭前都核对详情页账号。身份未加载时等待，账号不符时交还用户并记为未确认。激活、移窗、固定或发声也会触发接管。
+4. [pages/detail.ts](../src/content/pages/detail.ts) 向 [commands/detail.ts](../src/background/commands/detail.ts) 认领详情页。等待认领、检查和关闭按阶段互斥执行。用户接管时立即解除管理，迟到的回复无法再次触发操作。绑定账号的任务在认领、点赞和关闭前都核对详情页账号。身份未加载时等待，账号不符时交还用户并记为未确认。激活、移窗、固定或发声也会触发接管。
 5. [session.ts](../src/background/session.ts) 串行处理认领、结算和清理。结算时同一次会话写入更新计数并清空详情页归属，后台被终止后再收到关页通知也不会重复计数。列表通过 `status` 获取统计。积分任务由 [commands/points.ts](../src/background/commands/points.ts) 找到同窗口的积分页，交给 [pages/points.ts](../src/content/pages/points.ts) 查询和 [goals.ts](../src/task/goals.ts) 计算。慢查询等待已有写入完成，查询期间仍可处理接管事件。
 
 ## 开页后没有收到回复
