@@ -1,16 +1,24 @@
 import { expect, test } from 'vitest';
-import { panelView, type PanelTask } from '@/panel/view-model';
+import { type PanelTask, panelView } from '@/panel/view-model';
 import { listSnapshot } from '../helpers/list';
 
 const idle = { task: null, notice: '', inputError: false };
 const page = {
-  ...listSnapshot([1, 2, 3, 4]), page: '2', count: 2,
-  readFlags: [false, true, false, true], columnLabel: '测试栏目',
+  ...listSnapshot([1, 2, 3, 4]),
+  page: '2',
+  count: 2,
+  readFlags: [false, true, false, true],
+  columnLabel: '测试栏目',
 };
 const task: PanelTask = {
-  visited: new Set(), multi: false,
-  size: 4, cursor: 1, mode: 'running', includeRead: false,
-  stats: { confirmed: 1, missed: 0, pending: 0 }, hint: '正在逐篇核对',
+  visited: new Set(),
+  multi: false,
+  size: 4,
+  cursor: 1,
+  mode: 'running',
+  includeRead: false,
+  stats: { confirmed: 1, missed: 0, pending: 0 },
+  hint: '正在逐篇核对',
 };
 const view = (changes: Partial<PanelTask>) =>
   panelView(page, { ...idle, task: { ...task, ...changes } }, { ready: true });
@@ -41,7 +49,9 @@ test('积分基线未就绪时保留目标，达标后显示实际增量和未�
   expect(initial.value).toBe('—');
   expect(initial.scoreText).toMatch(/目标 25 分 · 等待起始分数/);
   const done = view({
-    mode: 'done', reached: true, hint: '已达标',
+    mode: 'done',
+    reached: true,
+    hint: '已达标',
     goal: { ...goal, base: 90, total: 117, range: { start: '2026-01-01', end: goal.date } },
   });
   expect(done.display.gap).toBe('超出 2 分');
@@ -53,7 +63,8 @@ test('积分基线未就绪时保留目标，达标后显示实际增量和未�
 
 test('有未确认记录的遍历显示待核对，并标注截断的记录数', () => {
   const done = view({
-    mode: 'done', stats: { ...task.stats, missed: 2, records: ['回执丢失'] },
+    mode: 'done',
+    stats: { ...task.stats, missed: 2, records: ['回执丢失'] },
   });
   expect(done.display.label).toBe('待核对');
   expect(done.display.tone).toBe('warn');

@@ -1,6 +1,6 @@
-import {sendToPage} from '@/protocol';
-import type { Storage } from './storage';
+import { sendToPage } from '@/protocol';
 import type { Job } from '@/types/storage';
+import type { Storage } from './storage';
 
 export function createSession(api: typeof chrome, storage: Storage) {
   // 每个列表文档只拥有自己的任务和后台页。会话存储可跨 service worker 休眠保留。
@@ -30,11 +30,11 @@ export function createSession(api: typeof chrome, storage: Storage) {
     };
     if (!(await ready())) return false;
     try {
-      const present = await sendToPage(api,id, { kind: 'list-presence' }, { frameId: 0 });
+      const present = await sendToPage(api, id, { kind: 'list-presence' }, { frameId: 0 });
       return present === false;
     } catch (error) {
       // 空白页和站外页面不会加载内容脚本。其他通信错误保守地保留占用。
-      return /Receiving end does not exist/i.test(String(error)) && await ready();
+      return /Receiving end does not exist/i.test(String(error)) && (await ready());
     }
   }
   async function settle(id: number, reason: string) {
@@ -46,7 +46,7 @@ export function createSession(api: typeof chrome, storage: Storage) {
       if (reason) {
         job.missed++;
         job.records.unshift(
-          (rec.column ? rec.column + ' · ' : '') + '第 ' + rec.page + ' 页「' + rec.title + '」' + reason
+          `${rec.column ? `${rec.column} · ` : ''}第 ${rec.page} 页「${rec.title}」${reason}`
         );
         if (job.records.length > 20) job.records.pop();
       } else job.confirmed++;
@@ -64,7 +64,8 @@ export function createSession(api: typeof chrome, storage: Storage) {
   // 列表是唯一开关。每次操作前询问原文档，切换栏目、暂停或列表消失时不再执行。
   async function gate(owner: number, job: Job, score = false) {
     try {
-      const mode = await sendToPage(api,
+      const mode = await sendToPage(
+        api,
         owner,
         { kind: 'authorize', run: job.run, score },
         { documentId: job.document }

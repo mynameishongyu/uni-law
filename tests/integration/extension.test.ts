@@ -1,6 +1,5 @@
-import {checkpoint as defaults} from '../helpers/extension';
 import { expect, test, vi } from 'vitest';
-import { appBase as base, content, worker } from '../helpers/extension';
+import { appBase as base, content, checkpoint as defaults, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
 
 test('内容脚本和后台可独立启动，扩展失效时移除消息监听', () => {
@@ -14,7 +13,7 @@ test('内容脚本和后台可独立启动，扩展失效时移除消息监听',
 });
 
 test('后台连接尚未完成时重载扩展，卸载后的面板不会被旧请求重新创建', async () => {
-  const calls:string[] = [];
+  const calls: string[] = [];
   const { events } = content('#/publicityPage/more/index', () => {
     calls.push('mount');
     return { draw: () => calls.push('draw'), destroy: () => calls.push('destroy') };
@@ -29,17 +28,17 @@ test('后台连接尚未完成时重载扩展，卸载后的面板不会被旧�
 
 test('只接受同站点、单一文章编号的详情地址', () => {
   const { platform } = content().app;
-  const url = new URL(base + platform.DETAIL + 'index?articleId=a');
+  const url = new URL(`${base + platform.DETAIL}index?articleId=a`);
   expect(platform.detailId(url)).toBe('a');
-  expect(platform.detailId(new URL(url.href + '&articleId=b'))).toBe('');
+  expect(platform.detailId(new URL(`${url.href}&articleId=b`))).toBe('');
   url.hostname = 'invalid.example';
   expect(platform.detailId(url)).toBe('');
-  expect(platform.detailId(new URL(base + platform.LIST + 'index?articleId=a'))).toBe('');
+  expect(platform.detailId(new URL(`${base + platform.LIST}index?articleId=a`))).toBe('');
 });
 
 test('直接进入文章页或积分页不会创建列表面板', () => {
   const { DETAIL, POINTS } = content().app.platform;
-  for (const hash of [DETAIL + 'index?articleId=42', POINTS]) {
+  for (const hash of [`${DETAIL}index?articleId=42`, POINTS]) {
     const { events } = content(hash);
     expect(events.tick).not.toThrow();
     expect(events.visibilitychange).not.toThrow();
@@ -84,14 +83,16 @@ test('标签被接管后停止自动关闭，同一记录只结算一次', async
     id: 'test',
     documentId: 'owner',
     tab: { id: 1, windowId: 8 },
-    url: base + platform.LIST + 'index',
+    url: `${base + platform.LIST}index`,
   };
-  const url = base + platform.DETAIL + 'index?articleId=a';
+  const url = `${base + platform.DETAIL}index?articleId=a`;
   tabs.sendMessage.mockResolvedValue('running');
   tabs.create.mockImplementation(async opts => ({ ...opts, id: 2 }));
   const msg = { run: 'test', goal: false };
   expect(await send({ kind: 'connect', account: 'sample' }, sender)).toBeTruthy();
-  expect(await send({ ...msg, kind: 'start', state: { ...defaults, signature: 'test', visited: [] } }, sender)).toBe(true);
+  expect(
+    await send({ ...msg, kind: 'start', state: { ...defaults, signature: 'test', visited: [] } }, sender)
+  ).toBe(true);
   expect(await send({ ...msg, kind: 'open', url, title: '文章', page: '35' }, sender)).toBe(true);
   listeners.active!({ tabId: 2 });
   listeners.removed!(2);

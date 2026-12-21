@@ -17,12 +17,19 @@
 
 ```sh
 pnpm install --frozen-lockfile
+pnpm check
 pnpm typecheck
 pnpm test:coverage
 pnpm build
 pnpm test:package
 pnpm test:e2e
 ```
+
+## 修改约定
+
+- 使用严格 TypeScript。提交前运行 [Biome 检查](biome.json)，可用 `pnpm format` 格式化并应用安全修复。生成的 shadcn 组件继续由官方 CLI 管理。
+- 任务规则放在 `src/task/`，将时间、列表状态作为参数传入。网页操作放在 `src/content/`，后台独占任务归属与数据库写入。跨环境消息先更新 [协议](src/protocol.ts)。
+- 修复缺陷时补一条能复现原问题的测试。变更存档格式时，用旧记录验证升级、中断重试和清空历史后的恢复。调整目录或行为时同步更新相关文档。
 
 ## 提交拉取请求
 

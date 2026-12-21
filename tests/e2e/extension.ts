@@ -1,7 +1,7 @@
-import { expect, test as base, type BrowserContext, type Page } from '@playwright/test';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { type BrowserContext, test as base, expect, type Page } from '@playwright/test';
 import JSZip from 'jszip';
 import { createPanel } from './panel';
 
@@ -11,7 +11,7 @@ const fixture = join(root, 'tests/fixtures/list.html');
 
 async function unpack(directory: string) {
   const manifest = JSON.parse(readFileSync(join(output, 'manifest.json'), 'utf8'));
-  const file = join(root, 'dist', 'uni-law-' + manifest.version + '.zip');
+  const file = join(root, 'dist', `uni-law-${manifest.version}.zip`);
   const zip = await JSZip.loadAsync(readFileSync(file), { checkCRC32: true });
   expect(zip.file('uni-law/manifest.json'), '安装包缺少扩展清单').toBeTruthy();
   for (const entry of Object.values(zip.files)) {
@@ -19,8 +19,13 @@ async function unpack(directory: string) {
     expect(entry.name.split('/')).not.toContain('..');
     const dest = join(directory, entry.name);
     const bytes = await entry.async('nodebuffer');
-    const source = join(entry.name === 'uni-law/LICENSE' ? root : output, entry.name.slice('uni-law/'.length));
-    expect(bytes.equals(readFileSync(source)), entry.name + ' 与当前构建不一致，请先运行 pnpm build').toBe(true);
+    const source = join(
+      entry.name === 'uni-law/LICENSE' ? root : output,
+      entry.name.slice('uni-law/'.length)
+    );
+    expect(bytes.equals(readFileSync(source)), `${entry.name} 与当前构建不一致，请先运行 pnpm build`).toBe(
+      true
+    );
     mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, bytes);
   }
@@ -37,20 +42,23 @@ export const test = base.extend<{ extension: Extension }>({
     const profile = join(directory, 'profile');
     const errors: string[] = [];
     const log: string[] = [];
-    let context: BrowserContext|undefined;
+    let context: BrowserContext | undefined;
 
     async function launch(url: string): Promise<Session> {
       context = await playwright.chromium.launchPersistentContext(profile, {
-        channel, headless, offline: true, locale: 'zh-CN',
+        channel,
+        headless,
+        offline: true,
+        locale: 'zh-CN',
         args: [
-          '--disable-extensions-except=' + extension,
-          '--load-extension=' + extension,
+          `--disable-extensions-except=${extension}`,
+          `--load-extension=${extension}`,
           '--host-resolver-rules=MAP * ~NOTFOUND',
         ],
       });
-      const page = context.pages()[0] ?? await context.newPage();
+      const page = context.pages()[0] ?? (await context.newPage());
       const opened: Page[] = [];
-      context.on('console', msg => log.push(msg.type() + ' ' + msg.text()));
+      context.on('console', msg => log.push(`${msg.type()} ${msg.text()}`));
       context.on('weberror', event => {
         const error = event.error();
         errors.push(error.message);
@@ -61,8 +69,10 @@ export const test = base.extend<{ extension: Extension }>({
         log.push('打开后台标签页');
       });
       // 只有当前列表用本地页面应答。详情页保持离线，模拟中断时还没有回执。
-      await page.route(url, route => route.fulfill({ path: fixture, contentType: 'text/html; charset=utf-8' }));
-      await page.goto(url + '#/publicityPage/more/index?columnTwo=offline');
+      await page.route(url, route =>
+        route.fulfill({ path: fixture, contentType: 'text/html; charset=utf-8' })
+      );
+      await page.goto(`${url}#/publicityPage/more/index?columnTwo=offline`);
       return { page, panel: await createPanel(page, log), opened };
     }
 
@@ -72,11 +82,12 @@ export const test = base.extend<{ extension: Extension }>({
       const session = await launch(url);
       await use({
         ...session,
-        restart: () => base.step('关闭 Chromium，再用同一份浏览器配置启动', async () => {
-          log.push('重启浏览器');
-          await context?.close();
-          return launch(url);
-        }),
+        restart: () =>
+          base.step('关闭 Chromium，再用同一份浏览器配置启动', async () => {
+            log.push('重启浏览器');
+            await context?.close();
+            return launch(url);
+          }),
       });
       expect(errors, '浏览器中出现未捕获异常').toEqual([]);
     } catch (error) {

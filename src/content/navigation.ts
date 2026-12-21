@@ -1,51 +1,65 @@
-import type {Services,Task,Hooks} from './types';
-import type {Snapshot} from '@/content/pages/list';
-import {columnAction, pageAction, samePage, turnAction} from '@/task/navigation';
+import type { Snapshot } from '@/content/pages/list';
+import { columnAction, pageAction, samePage, turnAction } from '@/task/navigation';
+import type { Hooks, Services, Task } from './types';
 // 一次只推进一个页面或栏目。等待目标列表稳定后才重置游标。
-export function createNavigation({ list, runtime }:Services, { pause, stop, finish }:Hooks) {
+export function createNavigation({ list, runtime }: Services, { pause, stop, finish }: Hooks) {
   const { disabled, visible, spinning } = runtime;
   const { gotoPage, menu: readMenu, queryButton, matchesBreadcrumb } = list;
 
   // 重绘期间分页器缺失时 snapshot 会给出默认的第 1 页，不能据此结束或跳过任务。
-  const incomplete = (t:Task, s:Snapshot) =>
+  const incomplete = (t: Task, s: Snapshot) =>
     !s.valid || (t.paged && !s.bar) || (t.column && !s.column) || (t.selected && !s.selected);
-  const changedColumn = (t:Task, s:Snapshot) =>
+  const changedColumn = (t: Task, s: Snapshot) =>
     t.position.kind !== 'switch' &&
     (t.url !== location.href ||
       (!incomplete(t, s) &&
         ((t.column && t.column !== s.column) || (t.selected && t.selected !== s.selected))));
 
-  function pageState(s:Snapshot) {
+  function pageState(s: Snapshot) {
     return {
-      page:s.page, paged:!!s.bar, columnLabel:s.columnLabel, signature:s.signature,
-      size:s.list.length,cursor:0,ready:0,waitRead:0,nextQuery:0,
-      position:{kind:'ready' as const},hint:'正在核对第 ' + s.page + ' 页',
+      page: s.page,
+      paged: !!s.bar,
+      columnLabel: s.columnLabel,
+      signature: s.signature,
+      size: s.list.length,
+      cursor: 0,
+      ready: 0,
+      waitRead: 0,
+      nextQuery: 0,
+      position: { kind: 'ready' as const },
+      hint: `正在核对第 ${s.page} 页`,
     };
   }
-  function bindPage(t:Task,s:Snapshot) {
-    Object.assign(t,pageState(s));
+  function bindPage(t: Task, s: Snapshot) {
+    Object.assign(t, pageState(s));
   }
 
   // 刷新前记住目标页。只有页码和内容都匹配才允许继续。
-  function transition(t:Task, s:Snapshot, now:number) {
+  function transition(t: Task, s: Snapshot, now: number) {
     const p = t.position;
-    if(p.kind !== 'flip' && p.kind !== 'query') return;
-    const action = turnAction(t,p,{page:s.page,signature:s.signature,complete:!incomplete(t,s),paged:!!s.bar},now);
-    if (action === 'arrived') return bindPage(t,s);
+    if (p.kind !== 'flip' && p.kind !== 'query') return;
+    const action = turnAction(
+      t,
+      p,
+      { page: s.page, signature: s.signature, complete: !incomplete(t, s), paged: !!s.bar },
+      now
+    );
+    if (action === 'arrived') return bindPage(t, s);
     if (action === 'refreshed') {
-      t.position = {kind:'ready'};
-      t.hint = '已更新第 ' + t.page + ' 页';
+      t.position = { kind: 'ready' };
+      t.hint = `已更新第 ${t.page} 页`;
     } else if (action === 'timeout') {
       p.timedOut = true;
       pause(t, p.kind === 'flip' ? '翻页未确认，请检查页码和列表。' : '刷新或恢复页码超时，请检查列表。');
     } else if (p.kind === 'query' && (action === 'failed' || action === 'jump')) {
-      if (action === 'failed' || !gotoPage(s.bar,t.page)) return pause(t, '无法恢复到第 ' + t.page + ' 页，请检查分页控件。');
+      if (action === 'failed' || !gotoPage(s.bar, t.page))
+        return pause(t, `无法恢复到第 ${t.page} 页，请检查分页控件。`);
       p.tries++;
       p.last = now;
-      t.hint = '正在恢复第 ' + t.page + ' 页';
+      t.hint = `正在恢复第 ${t.page} 页`;
     }
   }
-  function refresh(t:Task, now:number) {
+  function refresh(t: Task, now: number) {
     if (!t.waitRead) {
       t.waitRead = now;
       t.nextQuery = now + 10000;
@@ -55,7 +69,7 @@ export function createNavigation({ list, runtime }:Services, { pause, stop, fini
       return;
     }
     if (now < t.nextQuery) {
-      t.hint = '等待已读标记更新，' + Math.ceil((t.nextQuery - now) / 1000) + ' 秒后查询';
+      t.hint = `等待已读标记更新，${Math.ceil((t.nextQuery - now) / 1000)} 秒后查询`;
       return;
     }
     const q = queryButton();
@@ -65,22 +79,22 @@ export function createNavigation({ list, runtime }:Services, { pause, stop, fini
     }
     t.position = { kind: 'query', at: now, tries: 0, last: 0 };
     t.nextQuery = now + 10000;
-    t.hint = '正在刷新第 ' + t.page + ' 页';
+    t.hint = `正在刷新第 ${t.page} 页`;
     q.click();
   }
-  function expandGroup(t:Task, section:string, btn?:HTMLElement) {
+  function expandGroup(t: Task, section: string, btn?: HTMLElement) {
     if (!btn) return false;
     if (t.expanding === section) {
-      if (Date.now() - (t.expandAt ?? 0) > 6000) pause(t, '无法展开「' + section + '」，请检查左侧栏目。');
+      if (Date.now() - (t.expandAt ?? 0) > 6000) pause(t, `无法展开「${section}」，请检查左侧栏目。`);
       return true;
     }
     t.expanding = section;
     t.expandAt = Date.now();
-    t.hint = '正在展开「' + section + '」';
+    t.hint = `正在展开「${section}」`;
     btn.click();
     return true;
   }
-  function identifyColumn(t:Task) {
+  function identifyColumn(t: Task) {
     const menu = readMenu();
     if (menu.error) {
       pause(t, menu.error);
@@ -91,8 +105,8 @@ export function createNavigation({ list, runtime }:Services, { pause, stop, fini
       pause(t, '没有识别到当前选中的栏目，请核对左侧红色选中项。');
       return false;
     }
-    const {section,label,key} = menu.current;
-    t.place = {section,label,key};
+    const { section, label, key } = menu.current;
+    t.place = { section, label, key };
     t.visited.add(t.place.key);
     t.selected = t.place.key;
     t.expanding = '';
@@ -100,7 +114,7 @@ export function createNavigation({ list, runtime }:Services, { pause, stop, fini
   }
 
   // 到达当前组最后一个可见栏目时才展开，按页面顺序走到末组，不绕回。
-  function nextColumn(t:Task, s:Snapshot, now:number) {
+  function nextColumn(t: Task, s: Snapshot, now: number) {
     const menu = readMenu();
     if (menu.error) {
       pause(t, menu.error);
@@ -118,45 +132,72 @@ export function createNavigation({ list, runtime }:Services, { pause, stop, fini
       return;
     }
     if (t.visited.has(next.key)) {
-      pause(t, '栏目顺序已变化，已阻止重复进入「' + next.label + '」。');
+      pause(t, `栏目顺序已变化，已阻止重复进入「${next.label}」。`);
       return;
     }
     if (!t.ready) t.ready = now;
     if (now - t.ready < 1500) {
-      t.hint = '本栏目已核对，下一栏目「' + next.label + '」';
+      t.hint = `本栏目已核对，下一栏目「${next.label}」`;
       return;
     }
-    t.hint = '正在切换至「' + next.section + ' · ' + next.label + '」';
-    const {section,label,key} = next;
-    t.position = {kind:'switch',target:{section,label,key},at:now,previous:s.firstRow};
+    t.hint = `正在切换至「${next.section} · ${next.label}」`;
+    const { section, label, key } = next;
+    t.position = { kind: 'switch', target: { section, label, key }, at: now, previous: s.firstRow };
     next.el.click();
   }
 
-  function waitColumn(t:Task, s:Snapshot, now:number) {
+  function waitColumn(t: Task, s: Snapshot, now: number) {
     const m = t.position;
     if (m.kind !== 'switch') return;
     const dest = m.target;
-    const action = columnAction(t,m,{
-       paged:!!s.bar,loaded:s.valid && !spinning(),selected:s.selected,page:s.page,column:s.column,empty:s.empty,
-      firstRow:s.firstRow,signature:s.signature,url:location.href,breadcrumb:matchesBreadcrumb(dest.section,dest.label),
-    }, now);
-    switch(action.kind) {
+    const action = columnAction(
+      t,
+      m,
+      {
+        paged: !!s.bar,
+        loaded: s.valid && !spinning(),
+        selected: s.selected,
+        page: s.page,
+        column: s.column,
+        empty: s.empty,
+        firstRow: s.firstRow,
+        signature: s.signature,
+        url: location.href,
+        breadcrumb: matchesBreadcrumb(dest.section, dest.label),
+      },
+      now
+    );
+    switch (action.kind) {
       case 'timeout':
         m.timedOut = true;
-        return pause(t,'未确认「' + dest.label + '」第 1 页，请检查栏目和页码。');
-      case 'stop': return stop('已切换到其他栏目，原任务已停止。');
-      case 'loading': m.loaded = true; m.stable = 0; return;
+        return pause(t, `未确认「${dest.label}」第 1 页，请检查栏目和页码。`);
+      case 'stop':
+        return stop('已切换到其他栏目，原任务已停止。');
+      case 'loading':
+        m.loaded = true;
+        m.stable = 0;
+        return;
       case 'expand': {
         const group = readMenu().groups?.find(g => g.section === dest.section);
-        if (group?.expand) expandGroup(t,dest.section,group.expand);
+        if (group?.expand) expandGroup(t, dest.section, group.expand);
         m.stable = 0;
         return;
       }
-      case 'jump': m.jumped = gotoPage(s.bar,'1'); m.stable = 0; return;
-      case 'wait': m.stable = 0; return;
-      case 'observe': m.stamp = action.stamp; m.stable = now; return;
-      case 'settling': return;
-      case 'arrived': break;
+      case 'jump':
+        m.jumped = gotoPage(s.bar, '1');
+        m.stable = 0;
+        return;
+      case 'wait':
+        m.stable = 0;
+        return;
+      case 'observe':
+        m.stamp = action.stamp;
+        m.stable = now;
+        return;
+      case 'settling':
+        return;
+      case 'arrived':
+        break;
     }
     t.url = location.href;
     t.column = s.column;
@@ -170,25 +211,44 @@ export function createNavigation({ list, runtime }:Services, { pause, stop, fini
     if (t.goal) t.goal.check = 'column';
   }
 
-  function advance(t:Task, s:Snapshot, now:number) {
-    const action = pageAction({count:s.count,size:s.list.length,empty:s.empty,paged:!!s.bar,
-      last:!!s.arrow && disabled(s.arrow),canFlip:visible(s.arrow) && s.arrow?.getAttribute('aria-disabled') === 'false'},t.multi);
+  function advance(t: Task, s: Snapshot, now: number) {
+    const action = pageAction(
+      {
+        count: s.count,
+        size: s.list.length,
+        empty: s.empty,
+        paged: !!s.bar,
+        last: !!s.arrow && disabled(s.arrow),
+        canFlip: visible(s.arrow) && s.arrow?.getAttribute('aria-disabled') === 'false',
+      },
+      t.multi
+    );
     if (action === 'refresh') {
       t.ready = 0;
-      return refresh(t,now);
+      return refresh(t, now);
     }
-    if(action === 'nextColumn') return nextColumn(t,s,now);
-    if(action === 'finish') return finish(t);
-    if(action === 'unknown') return pause(t,'无法确认下一页是否可用，请核对分页控件。');
+    if (action === 'nextColumn') return nextColumn(t, s, now);
+    if (action === 'finish') return finish(t);
+    if (action === 'unknown') return pause(t, '无法确认下一页是否可用，请核对分页控件。');
     if (!t.ready) t.ready = now;
     if (now - t.ready < 2000) {
       t.hint = '本页已核对，即将翻页';
       return;
     }
     t.position = { kind: 'flip', target: String(Number(t.page) + 1), at: now };
-    t.hint = '正在等待第 ' + t.position.target + ' 页加载';
+    t.hint = `正在等待第 ${t.position.target} 页加载`;
     s.arrow?.click();
   }
 
-  return { pageState,samePage, changedColumn, incomplete, bindPage, transition, waitColumn, identifyColumn, advance };
+  return {
+    pageState,
+    samePage,
+    changedColumn,
+    incomplete,
+    bindPage,
+    transition,
+    waitColumn,
+    identifyColumn,
+    advance,
+  };
 }

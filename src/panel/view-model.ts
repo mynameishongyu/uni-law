@@ -1,7 +1,7 @@
-import type { Mode } from '@/task/state';
-import type {Stats} from '@/protocol';
-import type { Goal } from '@/types/storage';
+import type { Stats } from '@/protocol';
 import { goals } from '@/task/goals';
+import type { Mode } from '@/task/state';
+import type { Goal } from '@/types/storage';
 
 export type Settings = {
   target: string;
@@ -17,14 +17,14 @@ export type PanelTask = {
   cursor: number;
   size: number;
   stats: Stats;
-  goal?: Goal|null;
+  goal?: Goal | null;
   includeRead: boolean;
   multi: boolean;
   reached?: boolean;
   hint: string;
   saveMessage?: string;
   visited: Set<string>;
-  place?: { section: string; label: string }|null;
+  place?: { section: string; label: string } | null;
 };
 export type Snapshot = {
   page: string;
@@ -47,24 +47,25 @@ function goalView(g: Goal) {
   const type = types[g.kind],
     ready = g.base !== null,
     limit = fmt(g.target);
-  const gap = !ready ? '等待起始分数' : remaining ? '还差 ' + fmt(remaining) + ' 分' : '已达标';
+  const gap = !ready ? '等待起始分数' : remaining ? `还差 ${fmt(remaining)} 分` : '已达标';
   const start = g.range?.start ?? g.date;
-  const when = ready && start !== g.date ? start + ' 至 ' + g.date : g.date;
-  const totals = g.base!==null && g.total!==null ? '起始 ' + fmt(g.base) + ' 分 · 当前 ' + fmt(g.total) + ' 分' : '';
+  const when = ready && start !== g.date ? `${start} 至 ${g.date}` : g.date;
+  const totals =
+    g.base !== null && g.total !== null ? `起始 ${fmt(g.base)} 分 · 当前 ${fmt(g.total)} 分` : '';
   const scoreText = ready
-    ? type + ' ' + fmt(progress) + ' / ' + limit + ' 分 · ' + gap + '\n' + when + '\n' + totals
-    : type + '目标 ' + limit + ' 分 · ' + gap;
+    ? `${type} ${fmt(progress)} / ${limit} 分 · ${gap}\n${when}\n${totals}`
+    : `${type}目标 ${limit} 分 · ${gap}`;
   const short = (date: string) => date.slice(5).replace('-', '/');
   const period =
     !ready || start === g.date || start.slice(0, 4) !== g.date.slice(0, 4)
       ? when
-      : short(start) + ' – ' + short(g.date);
+      : `${short(start)} – ${short(g.date)}`;
   return {
     scoreText,
     caption: type,
-    gap: ready && !remaining ? (progress > g.target ? '超出 ' + fmt(progress - g.target) + ' 分' : '') : gap,
+    gap: ready && !remaining ? (progress > g.target ? `超出 ${fmt(progress - g.target)} 分` : '') : gap,
     value: ready ? fmt(progress) : '—',
-    unit: '/ ' + limit + ' 分',
+    unit: `/ ${limit} 分`,
     done: ready ? progress : 0,
     total: g.target,
     subline: totals,
@@ -73,10 +74,10 @@ function goalView(g: Goal) {
     mini: !ready
       ? '查询中'
       : remaining > 999999
-        ? '已完成 ' + Math.floor((100 * progress) / g.target) + '%'
+        ? `已完成 ${Math.floor((100 * progress) / g.target)}%`
         : remaining
           ? gap
-          : fmt(progress) + ' 分',
+          : `${fmt(progress)} 分`,
   };
 }
 
@@ -88,23 +89,22 @@ function taskLabel(task: PanelTask) {
 }
 
 function taskSummary(s: Snapshot, t: PanelTask | null, connection: Connection, notice: string) {
-  let left = 0, label = '未运行', hint: string;
-  const lines = [
-    (s.page ? '第 ' + s.page + ' 页 · ' : '') + '当前页 ' + s.list.length + ' 篇 · 已读 ' + s.count + ' 篇',
-  ];
+  let left = 0,
+    label = '未运行',
+    hint: string;
+  const lines = [`${s.page ? `第 ${s.page} 页 · ` : ''}当前页 ${s.list.length} 篇 · 已读 ${s.count} 篇`];
   if (t) {
     const { pending, confirmed, missed } = t.stats;
     left = t.includeRead
       ? Math.max(0, t.size - t.cursor)
       : s.readFlags.slice(t.cursor, t.size).filter(read => !read).length;
     label = taskLabel(t);
-    if (t.place)
-      lines.unshift(t.place.section + ' › ' + t.place.label + ' · 第 ' + t.visited.size + ' 个栏目');
+    if (t.place) lines.unshift(`${t.place.section} › ${t.place.label} · 第 ${t.visited.size} 个栏目`);
     if (t.mode === 'done' && t.reached) {
-      if (left) lines.push('已停止，本页剩余 ' + left + ' 篇未处理。');
-    } else lines.push('本页待处理 ' + left + ' 篇 · 后台 ' + pending + ' 篇');
+      if (left) lines.push(`已停止，本页剩余 ${left} 篇未处理。`);
+    } else lines.push(`本页待处理 ${left} 篇 · 后台 ${pending} 篇`);
     hint = t.saveMessage || t.hint;
-    lines.push('累计确认 ' + confirmed + ' 篇 · 未确认 ' + missed + ' 篇', hint);
+    lines.push(`累计确认 ${confirmed} 篇 · 未确认 ${missed} 篇`, hint);
   } else {
     hint =
       connection?.message ||
@@ -124,7 +124,7 @@ function taskSummary(s: Snapshot, t: PanelTask | null, connection: Connection, n
 function issueText(stats?: Stats) {
   if (!stats?.missed) return '';
   const { missed, records = [] } = stats;
-  const prefix = missed > records.length ? '仅显示最近 ' + records.length + ' 条\n' : '';
+  const prefix = missed > records.length ? `仅显示最近 ${records.length} 条\n` : '';
   return prefix + records.join('\n');
 }
 
@@ -141,28 +141,29 @@ export function panelView(s: Snapshot, { task: t, notice, inputError }: TaskStat
   const { left, label, summary, hint } = taskSummary(s, t, connection, notice);
   const warn = t ? Boolean(t.stats.missed || t.mode === 'paused' || t.reached === false) : Boolean(notice);
   const column = t?.place?.label || s.columnLabel;
-  const page = s.page ? '第 ' + s.page + ' 页' : '读取中';
-  const position = column ? column + ' · ' + page : page;
+  const page = s.page ? `第 ${s.page} 页` : '读取中';
+  const position = column ? `${column} · ${page}` : page;
   const n = s.list.length;
   const plain = n
     ? {
         value: s.count,
-        unit: '/ ' + n + ' 篇已读',
+        unit: `/ ${n} 篇已读`,
         done: s.count,
         total: n,
         segmented: true,
         position,
-        mini: t ? '已确认 ' + fmt(t.stats.confirmed) + ' 篇' : s.count + '/' + n + ' 已读',
+        mini: t ? `已确认 ${fmt(t.stats.confirmed)} 篇` : `${s.count}/${n} 已读`,
       }
     : { value: s.empty ? '暂无文章' : '正在读取列表', phrase: true, position, mini: page };
-  const order = t?.place && '第 ' + t.visited.size + ' 个栏目';
-  const context = t?.goal || t?.place
-    ? {
-        text: t.goal ? position : t.place?.section,
-        title: t.place ? order + ' · ' + t.place.section + ' › ' + position : position,
-        detail: t.goal ? '已读 ' + s.count + '/' + n : order,
-      }
-    : null;
+  const order = t?.place && `第 ${t.visited.size} 个栏目`;
+  const context =
+    t?.goal || t?.place
+      ? {
+          text: t.goal ? position : t.place?.section,
+          title: t.place ? `${order} · ${t.place.section} › ${position}` : position,
+          detail: t.goal ? `已读 ${s.count}/${n}` : order,
+        }
+      : null;
   return {
     mode: mode as Mode,
     button: buttons[mode],
@@ -179,8 +180,18 @@ export function panelView(s: Snapshot, { task: t, notice, inputError }: TaskStat
       missed: fmt(t.stats.missed),
     },
     display: {
-      caption: '', gap: '', period: '', periodTitle: '', subline: '', scoreText: '',
-      phrase: false, position: '', unit: '', done: 0, total: 0, segmented: false,
+      caption: '',
+      gap: '',
+      period: '',
+      periodTitle: '',
+      subline: '',
+      scoreText: '',
+      phrase: false,
+      position: '',
+      unit: '',
+      done: 0,
+      total: 0,
+      segmented: false,
       label,
       summary,
       action,

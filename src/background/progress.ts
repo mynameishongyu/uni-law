@@ -1,15 +1,28 @@
-import {readSaved} from '@/types/archive';
-import type {Sender, ConnectionResult} from '@/protocol';
-import type { CheckpointResult, Job, ProgressSnapshot, SavedProgress } from '@/types/storage';
-import type { Storage } from './storage';
-import type { Session } from './session';
 import { platform } from '@/platform';
+import type { ConnectionResult, Sender } from '@/protocol';
+import { readSaved } from '@/types/archive';
+import type { CheckpointResult, Job, ProgressSnapshot, SavedProgress } from '@/types/storage';
+import type { Session } from './session';
+import type { Storage } from './storage';
 
 // 只在后台的串行写队列中调用。持久化任务与历史分表，运行时的标签归属仅存本次会话。
 export function createProgress(storage: Storage, session: Session) {
   const { fingerprint } = platform;
   const { children, stop } = session;
-  const { store, get, put, entries, jobKey, clientKey, historyKey, active, write, findProgress, readHistory, clearHistory } = storage;
+  const {
+    store,
+    get,
+    put,
+    entries,
+    jobKey,
+    clientKey,
+    historyKey,
+    active,
+    write,
+    findProgress,
+    readHistory,
+    clearHistory,
+  } = storage;
 
   // 启动、恢复和自动换栏在同一写队列里检查占用，不能只在首次启动时检查。
   async function conflict(id: number, scope: string, route: string, windowId: number, goal: boolean) {
@@ -23,9 +36,7 @@ export function createProgress(storage: Storage, session: Session) {
         await stop(owner);
         continue;
       }
-      return sameList
-        ? '此列表在其他标签页有任务，请回到原标签页。'
-        : '此窗口已有分数任务，请先结束原任务。';
+      return sameList ? '此列表在其他标签页有任务，请回到原标签页。' : '此窗口已有分数任务，请先结束原任务。';
     }
   }
 
@@ -55,7 +66,12 @@ export function createProgress(storage: Storage, session: Session) {
     return result ?? true;
   }
 
-  async function checkpoint(id: number, job: Job, url: string, state: ProgressSnapshot): Promise<CheckpointResult> {
+  async function checkpoint(
+    id: number,
+    job: Job,
+    url: string,
+    state: ProgressSnapshot
+  ): Promise<CheckpointResult> {
     const route = await fingerprint(url);
     if (job.route === route) return save(job, state);
     const blocked = await destination(id, job, route);
@@ -99,8 +115,9 @@ export function createProgress(storage: Storage, session: Session) {
 
   async function interrupted(id: number) {
     const job = await get(jobKey(id));
-    const state = job && (await active(job));
-    if (!state || state.mode !== 'running' || state.interruptedAt) return;
+    if (!job) return;
+    const state = await active(job);
+    if (state?.mode !== 'running' || state.interruptedAt) return;
     state.interruptedAt = Date.now();
     await write(job, state);
   }
@@ -134,15 +151,18 @@ export function createProgress(storage: Storage, session: Session) {
     await store.remove(clientKey(id));
     if (owner?.scope.startsWith('tab:')) {
       const scope = owner.scope;
-      const keys = Object.keys(await store.get(null)).filter(k => k.startsWith('progress:' + scope + ':'));
+      const keys = Object.keys(await store.get(null)).filter(k => k.startsWith(`progress:${scope}:`));
       await store.remove([historyKey(scope), ...keys]);
     }
   }
 
   // 匹配原文档的标签，或在浏览器重启后接管没有活动所有者的进度。其他列表不能抢占。
-  async function connect(msg: { account: string; discarded?: boolean }, sender: Sender): Promise<ConnectionResult> {
+  async function connect(
+    msg: { account: string; discarded?: boolean },
+    sender: Sender
+  ): Promise<ConnectionResult> {
     const { id, windowId } = sender.tab;
-    const scope = msg.account ? 'account:' + (await fingerprint(msg.account)) : 'tab:' + id;
+    const scope = msg.account ? `account:${await fingerprint(msg.account)}` : `tab:${id}`;
     const route = await fingerprint(sender.url);
     const old = await get(jobKey(id));
     // 用户资料可能晚于列表加载，不能把已有账号任务降为临时任务。
@@ -163,8 +183,7 @@ export function createProgress(storage: Storage, session: Session) {
     const blocked = await conflict(id, scope, route, windowId, !!saved?.goal);
     if (blocked) return { ...offline, blocked };
     if (!source) return offline;
-    if (!saved || saved.route !== route)
-      return { ...offline, blocked: '任务进度格式异常，无法安全恢复。' };
+    if (!saved || saved.route !== route) return { ...offline, blocked: '任务进度格式异常，无法安全恢复。' };
     const pending = warm ? (await children(id)).length : 0;
     const confirmed = warm ? old.confirmed : saved.confirmed;
     const missed = saved.seen.length - confirmed - pending;
@@ -181,10 +200,11 @@ export function createProgress(storage: Storage, session: Session) {
       records: warm ? old.records : [],
     };
     if (missed > saved.missed)
-      job.records.unshift('中断前有 ' + (missed - saved.missed) + ' 篇未收到回执，已跳过。');
+      job.records.unshift(`中断前有 ${missed - saved.missed} 篇未收到回执，已跳过。`);
     const cause = msg.discarded ? '浏览器回收了列表标签页' : warm ? '列表页面重新加载' : '重新打开列表';
     await put(jobKey(id), job);
-    const row = saved.mode === 'running' ? historyRow(job, saved, '中断', cause + '，已载入保存的进度。') : undefined;
+    const row =
+      saved.mode === 'running' ? historyRow(job, saved, '中断', `${cause}，已载入保存的进度。`) : undefined;
     delete saved.interruptedAt;
     await write(job, saved, row);
     return { ...offline, saved, stats: { pending, confirmed, missed, records: job.records } };

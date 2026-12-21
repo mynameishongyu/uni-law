@@ -4,10 +4,12 @@ import { until } from './panel';
 
 test('深色面板隔离网页样式，悬浮提示和弹窗保留在封闭容器内，关闭后恢复焦点', async ({ extension }) => {
   const { page, panel } = extension;
-  await page.addStyleTag({ content: `
+  await page.addStyleTag({
+    content: `
     html { font-size: 9px; color-scheme: light; --primary: yellow; }
     button, input, [role="dialog"] { display: none !important; }
-  ` });
+  `,
+  });
   const region = await panel.measure('region', 'UniLaw · 法治学习助手');
   expect(region.mode).toBe('closed');
   expect(region.colorScheme).toBe('dark');
@@ -26,8 +28,10 @@ test('深色面板隔离网页样式，悬浮提示和弹窗保留在封闭容�
   const before = await panel.measure('switch', option);
   await panel.press(option, 'switch');
   expect(await panel.checked(option)).toBe(false);
-  await until('开关滑块向左移动', async () =>
-    (await panel.measure('switch', option)).thumb < before.thumb - 5);
+  await until(
+    '开关滑块向左移动',
+    async () => (await panel.measure('switch', option)).thumb < before.thumb - 5
+  );
 
   await page.getByText('2', { exact: true }).click();
   await panel.press('开启自动化');

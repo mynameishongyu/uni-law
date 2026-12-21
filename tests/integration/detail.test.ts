@@ -3,17 +3,23 @@ import { createDetail } from '@/content/pages/detail';
 import { appBase } from '../helpers/extension';
 
 function detailPage(liked = false) {
-  const url = appBase + '#/publicity/operationsManagement/review/index?articleId=1';
+  const url = `${appBase}#/publicity/operationsManagement/review/index?articleId=1`;
   vi.stubGlobal('location', new URL(url));
   vi.stubGlobal('document', { hidden: true });
   vi.useFakeTimers();
   const click = vi.fn();
   const account = vi.fn(() => 'sample');
-  const request = vi.fn(async (kind: string): Promise<boolean | 'running' | 'waiting'> => kind === 'check' ? 'running' : true);
+  const request = vi.fn(
+    async (kind: string): Promise<boolean | 'running' | 'waiting'> => (kind === 'check' ? 'running' : true)
+  );
   const button = { classList: { contains: () => liked }, click };
   const detail = createDetail({
-    account, request:request as unknown as import('@/protocol').RequestBackground, text: () => '点赞', shown: () => [button as unknown as HTMLElement],
-    disabled: () => false, spinning: () => false,
+    account,
+    request: request as unknown as import('@/protocol').RequestBackground,
+    text: () => '点赞',
+    shown: () => [button as unknown as HTMLElement],
+    disabled: () => false,
+    spinning: () => false,
   });
   async function tick(ms = 1000) {
     await vi.advanceTimersByTimeAsync(ms);

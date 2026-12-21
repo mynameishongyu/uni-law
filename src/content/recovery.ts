@@ -1,23 +1,36 @@
-import {pack,restoredState} from '@/task/recovery';
-import type {Restored} from '@/protocol';
-import type {Task,Hooks} from './types';
-import type {List,Snapshot} from '@/content/pages/list';
-import type {createNavigation} from './navigation';
+import type { List, Snapshot } from '@/content/pages/list';
 import { platform } from '@/platform';
+import type { Restored } from '@/protocol';
+import { pack, restoredState } from '@/task/recovery';
+import type { createNavigation } from './navigation';
+import type { Hooks, Task } from './types';
 
-export function createRecovery(list:List) {
-
-  function restore(data:Restored,account:string):Task {
-    return { ...restoredState(data,Date.now()),url:location.href,account,registered:true,epoch:0,timer:0,busy:false };
+export function createRecovery(list: List) {
+  function restore(data: Restored, account: string): Task {
+    return {
+      ...restoredState(data, Date.now()),
+      url: location.href,
+      account,
+      registered: true,
+      epoch: 0,
+      timer: 0,
+      busy: false,
+    };
   }
 
   // 重新进入列表常回到第 1 页。先核对栏目，再尝试定位原页，内容匹配后才解除操作锁。
-  async function locate(t:Task, s:Snapshot, nav:ReturnType<typeof createNavigation>, current:()=>boolean, pause:Hooks['pause']) {
+  async function locate(
+    t: Task,
+    s: Snapshot,
+    nav: ReturnType<typeof createNavigation>,
+    current: () => boolean,
+    pause: Hooks['pause']
+  ) {
     const r = t.position,
       now = Date.now();
-    if(r.kind!=='locate') return;
+    if (r.kind !== 'locate') return;
     const target = t.flippingTo || t.page;
-    const fail = () => pause(t, '无法确认原栏目第 ' + target + ' 页，请核对栏目、页码和文章后继续。');
+    const fail = () => pause(t, `无法确认原栏目第 ${target} 页，请核对栏目、页码和文章后继续。`);
     const destination = t.movingTo?.key === s.selected ? t.movingTo : undefined;
     const ready = destination
       ? s.valid &&
@@ -62,9 +75,9 @@ export function createRecovery(list:List) {
       if (now - r.since >= 15000) fail();
       return;
     }
-    t.position = { kind:'ready' };
+    t.position = { kind: 'ready' };
     t.lastProgress = now;
-    t.hint = '已恢复第 ' + t.page + ' 页，继续核对';
+    t.hint = `已恢复第 ${t.page} 页，继续核对`;
   }
 
   return { pack, restore, locate };

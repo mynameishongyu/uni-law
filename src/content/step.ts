@@ -1,22 +1,29 @@
-import type {Services,Task,Hooks,Render} from './types';
-import type {createNavigation} from './navigation';
-type Actions=Hooks & Pick<Render,'repaint'> & {
- nav:ReturnType<typeof createNavigation>; owns:(t:Task)=>boolean;
- scheduleNext:(t:Task,current:()=>boolean)=>void;
-};
-import {nextWork} from '@/task/state';
+import type { createNavigation } from './navigation';
+import type { Hooks, Render, Services, Task } from './types';
+
+type Actions = Hooks &
+  Pick<Render, 'repaint'> & {
+    nav: ReturnType<typeof createNavigation>;
+    owns: (t: Task) => boolean;
+    scheduleNext: (t: Task, current: () => boolean) => void;
+  };
+
 import { platform } from '@/platform';
 import { goals } from '@/task/goals';
+import { nextWork } from '@/task/state';
 
 // 单次推进只负责在当前快照上决定下一步。异步回执需区分任务归属和本轮是否仍在运行。
-export function createStep(services:Services, { nav, pause, stop, finish, scheduleNext, repaint, owns }:Actions) {
+export function createStep(
+  services: Services,
+  { nav, pause, stop, finish, scheduleNext, repaint, owns }: Actions
+) {
   const { list, runtime, recovery } = services;
   const { detailId } = platform;
   const { snapshot, name, getTarget } = list;
   const { typing, request } = runtime;
   const { samePage, changedColumn, incomplete, transition, waitColumn, identifyColumn, advance } = nav;
 
-  async function checkGoal(t:Task, current:()=>boolean) {
+  async function checkGoal(t: Task, current: () => boolean) {
     const g = t.goal;
     if (!g) return;
     if (g.after > Date.now()) {
@@ -37,7 +44,8 @@ export function createStep(services:Services, { nav, pause, stop, finish, schedu
       allowOpen,
     });
     if (!current()) return;
-    if (!score || 'error' in score) return pause(t, score ? score.error : '积分页未响应，请检查积分页后继续。');
+    if (!score || 'error' in score)
+      return pause(t, score ? score.error : '积分页未响应，请检查积分页后继续。');
     if ('waiting' in score) {
       g.waitAt ||= Date.now();
       g.opening ||= score.opening;
@@ -47,7 +55,7 @@ export function createStep(services:Services, { nav, pause, stop, finish, schedu
       return;
     }
     g.waitAt = g.opening = g.reloading = undefined;
-    const error = goals.updateGoal(g, score,Date.now());
+    const error = goals.updateGoal(g, score, Date.now());
     if (error) {
       pause(t, error);
       return;
@@ -64,16 +72,16 @@ export function createStep(services:Services, { nav, pause, stop, finish, schedu
   }
 
   const connectionError = '无法确认后台状态，请检查扩展是否已重新加载，并刷新列表页。';
-  async function dispatch(t:Task, h:HTMLElement, current:()=>boolean) {
+  async function dispatch(t: Task, h: HTMLElement, current: () => boolean) {
     const title = name(h);
-    t.hint = '正在核对「' + title + '」';
+    t.hint = `正在核对「${title}」`;
     const url = await getTarget(h);
     if (!current() || !h.isConnected || typing()) return;
     const live = snapshot();
     if (incomplete(t, live) || changedColumn(t, live) || !samePage(t, live) || live.list[t.cursor] !== h)
       return;
     if (!url) {
-      pause(t, '无法安全取得「' + title + '」的详情地址。', '无法安全取得当前条目的详情地址。');
+      pause(t, `无法安全取得「${title}」的详情地址。`, '无法安全取得当前条目的详情地址。');
       return;
     }
     const id = detailId(new URL(url));
@@ -91,7 +99,8 @@ export function createStep(services:Services, { nav, pause, stop, finish, schedu
         return;
       }
       if (!ok) {
-        if (current()) pause(t, '未能在后台打开「' + title + '」，请检查扩展和详情页。', '未能在后台打开当前条目。');
+        if (current())
+          pause(t, `未能在后台打开「${title}」，请检查扩展和详情页。`, '未能在后台打开当前条目。');
         return;
       }
       if (!owns(t)) return;
@@ -105,7 +114,7 @@ export function createStep(services:Services, { nav, pause, stop, finish, schedu
     t.hint = t.cursor === t.size ? '等待后台返回核对结果' : '正在逐篇核对';
   }
 
-  async function step(t:Task, current:()=>boolean) {
+  async function step(t: Task, current: () => boolean) {
     if (t.goal && t.goal.date !== goals.today(Date.now())) {
       pause(t, '已跨日，请停止任务并重新核对积分日期。');
       return;
@@ -123,14 +132,14 @@ export function createStep(services:Services, { nav, pause, stop, finish, schedu
       t.registered = ok === true;
       if (!current()) return;
       if (!t.registered) {
-        pause(t, typeof ok==='object' ? ok.error : connectionError);
+        pause(t, typeof ok === 'object' ? ok.error : connectionError);
         return;
       }
     }
     const stats = await request('status', { run: t.run, known: t.seen.size, uncertain: t.uncertain });
     if (!current()) return;
     // 只有异常路径同步编号。恢复游标前仍要核对实时列表，不能仅因一次超时重发。
-    if (stats && stats.seen) {
+    if (stats !== false && stats.seen) {
       t.seen = new Set(stats.seen);
       if (t.uncertain && t.seen.has(t.uncertain)) {
         t.advanceRecovered = true;
@@ -174,7 +183,7 @@ export function createStep(services:Services, { nav, pause, stop, finish, schedu
       t.cursor++;
       t.advanceRecovered = false;
     }
-    const action = nextWork(t,s.readFlags,document.hidden,now);
+    const action = nextWork(t, s.readFlags, document.hidden, now);
     if (action.kind === 'timeout') {
       pause(t, '后台详情页等待超时，请检查未返回的页面。');
       return;
@@ -188,8 +197,8 @@ export function createStep(services:Services, { nav, pause, stop, finish, schedu
     t.cursor = action.cursor;
     if (action.kind === 'dispatch') {
       const header = s.list[t.cursor];
-      if (!header) return pause(t,'文章列表已变化，请核对后继续。');
-      await dispatch(t,header,current);
+      if (!header) return pause(t, '文章列表已变化，请核对后继续。');
+      await dispatch(t, header, current);
       if (current() && t.cursor < t.size) scheduleNext(t, current);
       return;
     }

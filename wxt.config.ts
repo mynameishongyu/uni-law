@@ -31,7 +31,8 @@ export default defineConfig({
   manifest: {
     name: 'UniLaw · 法治学习助手',
     short_name: 'UniLaw',
-    description: '按栏目验收，达到目标分数后自动停止。支持保存进度、中断恢复和查看本地任务历史。手动接管的详情页不会自动关闭。',
+    description:
+      '按栏目验收，达到目标分数后自动停止。支持保存进度、中断恢复和查看本地任务历史。手动接管的详情页不会自动关闭。',
     icons: { ...commonIcons, 128: 'icons/icon-128.png' },
     action: {
       default_icon: { ...commonIcons, 20: 'icons/icon-20.png', 24: 'icons/icon-24.png' },

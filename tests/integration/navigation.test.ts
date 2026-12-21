@@ -4,15 +4,22 @@ import { listSnapshot } from '../helpers/list';
 
 function navigation() {
   const { app } = content();
-  const reasons:string[] = [];
+  const reasons: string[] = [];
   const nav = app.createNavigation({
     pause: (_, reason) => reasons.push(reason),
     stop: reason => reasons.push(reason),
   });
-  const s = {...listSnapshot([{}]),page:'35',bar:{} as HTMLElement,column:'法治信息',selected:'A',signature:'35-A'};
-  app.list.snapshot=()=>s;
-  const runner = app.createRunner({render(){},repaint(){}});
-  runner.control('idle',{target:'',kind:'delta',multi:false});
+  const s = {
+    ...listSnapshot([{}]),
+    page: '35',
+    bar: {} as HTMLElement,
+    column: '法治信息',
+    selected: 'A',
+    signature: '35-A',
+  };
+  app.list.snapshot = () => s;
+  const runner = app.createRunner({ render() {}, repaint() {} });
+  runner.control('idle', { target: '', kind: 'delta', multi: false });
   const t = runner.state().task!;
   nav.bindPage(t, s);
   return { t, s, nav, reasons };
@@ -21,7 +28,7 @@ function navigation() {
 test('文章已就绪时延迟 15 秒或 60 秒检查翻页和刷新不误暂停', () => {
   for (const ms of [14999, 15000, 60000]) {
     const { nav, s, t, reasons } = navigation();
-    t.position = { kind: 'query', at: 0, tries:0, last:0 };
+    t.position = { kind: 'query', at: 0, tries: 0, last: 0 };
     nav.transition(t, s, ms);
     expect(t.position.kind).toBe('ready');
     t.position = { kind: 'flip', target: '36', at: 0 };
@@ -53,8 +60,8 @@ test('仍是旧正文、栏目或分页器缺失时不把临时状态作为完�
 
 test('切栏完成后即使延迟一分钟也先核验稳定的目标正文', () => {
   const { nav, s, t, reasons } = navigation();
-  t.place = {key:'A',section:'法律',label:'A'};
-  t.position = { kind:'switch', target: { key: 'B', section: '法律', label: '动态' }, at: 0, previous: 1 };
+  t.place = { key: 'A', section: '法律', label: 'A' };
+  t.position = { kind: 'switch', target: { key: 'B', section: '法律', label: '动态' }, at: 0, previous: 1 };
   t.visited = new Set(['A']);
   const target = { ...s, page: '1', signature: '1-B', selected: 'B', column: '法律' };
   nav.waitColumn(t, target, 60000);
@@ -72,7 +79,7 @@ test('有在途文章时先验证原积分，再等回执查分，达标不派�
     range = { start: date, end: date };
   const s = { ...listSnapshot([{}, {}]), selected: 'A', signature: 'entries' };
   app.list.snapshot = () => s;
-  const sequence:string[] = [];
+  const sequence: string[] = [];
   let pending = 1;
   app.runtime.request = stubRequest(async kind => {
     if (kind === 'status') return { pending, confirmed: 1 - pending, missed: 0 };

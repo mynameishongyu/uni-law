@@ -13,10 +13,11 @@ export function createStorage(api: typeof chrome, db = createDatabase(api.storag
   const temporary = (scope: string) => scope.startsWith('tab:');
 
   async function get<K extends keyof StorageRecords>(key: K): Promise<StorageRecords[K] | undefined> {
-    return (await store.get(key) as StorageRecords)[key];
+    return ((await store.get(key)) as StorageRecords)[key];
   }
 
-  const put = <K extends keyof StorageRecords>(key: K, value: StorageRecords[K]) => store.set({ [key]: value });
+  const put = <K extends keyof StorageRecords>(key: K, value: StorageRecords[K]) =>
+    store.set({ [key]: value });
 
   async function entries<K extends keyof StorageRecords>(prefix: K) {
     const records = await store.get(null);
@@ -29,7 +30,8 @@ export function createStorage(api: typeof chrome, db = createDatabase(api.storag
   }
 
   async function findProgress(scope: string, route: string) {
-    if (temporary(scope)) return (await entries(`progress:${scope}:`)).find(([, s]) => s?.route === route)?.[1];
+    if (temporary(scope))
+      return (await entries(`progress:${scope}:`)).find(([, s]) => s?.route === route)?.[1];
     return (await db.progress.where('[scope+state.route]').equals([scope, route]).first())?.state;
   }
 
@@ -89,8 +91,20 @@ export function createStorage(api: typeof chrome, db = createDatabase(api.storag
   }
 
   return {
-    store, get, put, entries, jobKey, childKey, pointsKey, clientKey, historyKey,
-    active, findProgress, write, readHistory, clearHistory,
+    store,
+    get,
+    put,
+    entries,
+    jobKey,
+    childKey,
+    pointsKey,
+    clientKey,
+    historyKey,
+    active,
+    findProgress,
+    write,
+    readHistory,
+    clearHistory,
   };
 }
 

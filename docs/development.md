@@ -62,9 +62,12 @@ pnpm exec shadcn add https://tweakcn.com/r/themes/vercel.json
 
 ## 验证改动
 
+[Biome 配置](../biome.json)检查项目维护的 TypeScript 和 TSX。任务规则禁止导入 UI、扩展入口和存储实现。可用 `pnpm format` 执行安全修复，提交前检查差异。官方 shadcn 组件目录保持 CLI 生成的格式。
+
 锁文件更新后重新执行 `pnpm install --frozen-lockfile`。日常检查运行以下命令。
 
 ```sh
+pnpm check
 pnpm typecheck
 pnpm test
 ```
@@ -89,7 +92,7 @@ WXT 从 `package.json` 读取版本并生成 `.output/chrome-mv3/manifest.json`�
 
 ## GitHub 自动检查与发布
 
-[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 依次执行类型检查、Vitest 测试与覆盖率统计、WXT 生产构建、ZIP 校验和 Playwright 端到端测试。任一步失败都会阻止后续发布。在运行页可下载覆盖率报告，浏览器测试失败时还会保存 HTML 报告、截图、日志和 Trace。
+[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 依次执行 Biome 检查、严格类型检查、Vitest 测试与覆盖率统计、WXT 生产构建、ZIP 校验和 Playwright 端到端测试。任一步失败都会阻止后续发布。在运行页可下载覆盖率报告，浏览器测试失败时还会保存 HTML 报告、截图、日志和 Trace。
 
 | 触发方式 | 检查通过后 |
 | --- | --- |

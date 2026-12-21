@@ -1,36 +1,51 @@
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
-import type { PageMessage,Reply } from '@/protocol';
-import type { createPanel as mountPanel } from '@/panel/mount';
-import type { Connection,Settings } from '@/panel/view-model';
-import type { Mode } from '@/task/state';
 import type { Snapshot } from '@/content/pages/list';
-type Link = Connection & {account:string};
-export type Context = Pick<ContentScriptContext,'onInvalidated'|'addEventListener'|'setTimeout'|'setInterval'|'isInvalid'>;
-import { platform } from '@/platform';
-import { createRuntime } from './runtime';
-import { createList } from '@/content/pages/list';
+import type { createPanel as mountPanel } from '@/panel/mount';
+import type { Connection, Settings } from '@/panel/view-model';
+import type { PageMessage, Reply } from '@/protocol';
+import type { Mode } from '@/task/state';
+
+type Link = Connection & { account: string };
+export type Context = Pick<
+  ContentScriptContext,
+  'onInvalidated' | 'addEventListener' | 'setTimeout' | 'setInterval' | 'isInvalid'
+>;
+
 import { createDetail } from '@/content/pages/detail';
+import { createList } from '@/content/pages/list';
 import { createPoints } from '@/content/pages/points';
+import { platform } from '@/platform';
 import { createRecovery } from './recovery';
 import { createRunner } from './runner';
+import { createRuntime } from './runtime';
 
 export function createPageServices() {
   const runtime = createRuntime();
   const list = createList(runtime);
-  return { runtime, list, detail: createDetail(runtime), points: createPoints(runtime), recovery: createRecovery(list) };
+  return {
+    runtime,
+    list,
+    detail: createDetail(runtime),
+    points: createPoints(runtime),
+    recovery: createRecovery(list),
+  };
 }
 
 // 每个文档拥有独立的任务和页面状态，只有进入列表时才挂载面板。
-export function startContent(ctx:Context, createPanel:typeof mountPanel, services = createPageServices()) {
+export function startContent(ctx: Context, createPanel: typeof mountPanel, services = createPageServices()) {
   const { runtime, list, detail, points } = services;
   const { LIST, DETAIL, POINTS } = platform;
   const { request } = runtime;
   const runner = createRunner(services, { render, repaint });
   let route = '',
-    ui:ReturnType<typeof mountPanel>|null = null,
-    connection:Link|null = null;
+    ui: ReturnType<typeof mountPanel> | null = null,
+    connection: Link | null = null;
 
-  const onMessage = (msg:PageMessage, _sender:chrome.runtime.MessageSender, reply:(data:unknown)=>void) => {
+  const onMessage = (
+    msg: PageMessage,
+    _sender: chrome.runtime.MessageSender,
+    reply: (data: unknown) => void
+  ) => {
     if (msg.kind === 'list-presence') reply(platform.isList(new URL(location.href)));
     if (msg.kind === 'query-points') {
       points
@@ -53,7 +68,7 @@ export function startContent(ctx:Context, createPanel:typeof mountPanel, service
     if (chrome.runtime?.id) chrome.runtime.onMessage.removeListener(onMessage);
   });
 
-  function leave(message:string, suspending = false) {
+  function leave(message: string, suspending = false) {
     if (!suspending && route.split('?')[0] === POINTS) void request('points-leave');
     if (suspending) runner.suspend();
     else runner.reset(message);
@@ -71,7 +86,7 @@ export function startContent(ctx:Context, createPanel:typeof mountPanel, service
       runner.suspend();
       ui?.reset();
     }
-    const link:Link = { account, ready: false, temporary: false, message: '正在检查本地任务进度…' };
+    const link: Link = { account, ready: false, temporary: false, message: '正在检查本地任务进度…' };
     connection = link;
     const discarded = 'wasDiscarded' in document && document.wasDiscarded === true;
     request('connect', { account, discarded }).then(data => {
@@ -83,8 +98,9 @@ export function startContent(ctx:Context, createPanel:typeof mountPanel, service
       }
       link.message = data ? data.blocked : '无法读取任务进度，请检查本地存储或重新加载扩展。';
       link.ready = !!data && !data.blocked;
-      link.temporary = data && data.temporary;
-      if (data && data.saved) ui?.restore(runner.restore({saved:data.saved,stats:data.stats}, account));
+      link.temporary = data ? data.temporary : undefined;
+      if (data !== false && data.saved)
+        ui?.restore(runner.restore({ saved: data.saved, stats: data.stats }, account));
       if (!link.ready)
         ctx.setTimeout(() => {
           if (connection === link) connection = null;
@@ -106,7 +122,7 @@ export function startContent(ctx:Context, createPanel:typeof mountPanel, service
     if (route.startsWith(DETAIL)) detail.enter();
   }
 
-  function controlTask(expected:Mode, settings:Settings) {
+  function controlTask(expected: Mode, settings: Settings) {
     syncRoute();
     if (route.startsWith(LIST) && connection?.ready && connection.account === runtime.account())
       runner.control(expected, settings);
@@ -119,19 +135,19 @@ export function startContent(ctx:Context, createPanel:typeof mountPanel, service
     render();
   }
 
-  function repaint(snapshot?:Snapshot) {
+  function repaint(snapshot?: Snapshot) {
     if (ui && connection && route === location.hash && route.startsWith(LIST)) {
       ui.draw(snapshot || list.snapshot(), runner.state(), connection);
     }
   }
 
-  type Clear = {scope:string;confirmed:true};
-  function historyRequest(kind:'history'):Promise<Reply<'history'>>;
-  function historyRequest(kind:'clear-history',data:Clear):Promise<boolean>;
-  async function historyRequest(kind:'history'|'clear-history',data?:Clear) {
+  type Clear = { scope: string; confirmed: true };
+  function historyRequest(kind: 'history'): Promise<Reply<'history'>>;
+  function historyRequest(kind: 'clear-history', data: Clear): Promise<boolean>;
+  async function historyRequest(kind: 'history' | 'clear-history', data?: Clear) {
     if (!connection?.ready || connection.account !== runtime.account()) return false;
     if (kind === 'history') return request(kind);
-    return data ? request(kind,data) : false;
+    return data ? request(kind, data) : false;
   }
 
   function render() {

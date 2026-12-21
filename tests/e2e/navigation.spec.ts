@@ -1,5 +1,5 @@
-import { expect, type Page } from '@playwright/test';
 import { join } from 'node:path';
+import { expect, type Page } from '@playwright/test';
 import { test } from './extension';
 import { createPanel } from './panel';
 
@@ -9,10 +9,12 @@ const conflict = '此列表在其他标签页有任务';
 async function openColumns(original: Page, hash: string) {
   const page = await original.context().newPage();
   const url = original.url().split('#')[0]!;
-  await page.route(url, handler => handler.fulfill({
-    path: join(import.meta.dirname, '../fixtures/columns.html'),
-    contentType: 'text/html; charset=utf-8',
-  }));
+  await page.route(url, handler =>
+    handler.fulfill({
+      path: join(import.meta.dirname, '../fixtures/columns.html'),
+      contentType: 'text/html; charset=utf-8',
+    })
+  );
   await page.goto(url + hash);
   return { page, panel: await createPanel(page, []) };
 }
@@ -28,7 +30,7 @@ test('从首页进入列表，自动切换到乙栏目后暂停，刷新仍在�
   await page.getByRole('button', { name: '栏目甲' }).click();
   await startMulti(panel);
   await panel.expectText('本页待处理 0 篇 · 后台 1 篇');
-  expect(page.url()).toContain(route + 'B');
+  expect(page.url()).toContain(`${route}B`);
   await panel.press('暂停自动化');
   await panel.expectText('手动暂停，已保留');
   await page.reload();
@@ -38,12 +40,12 @@ test('从首页进入列表，自动切换到乙栏目后暂停，刷新仍在�
 });
 
 test('目标栏目已有任务时不重复派发，原任务停止后可以继续切栏', async ({ extension }) => {
-  const original = await openColumns(extension.page, route + 'B');
+  const original = await openColumns(extension.page, `${route}B`);
   await original.panel.press('开启自动化');
   await original.panel.expectText('本页待处理 0 篇 · 后台 1 篇');
   await original.panel.press('暂停自动化');
   await original.panel.expectText('手动暂停，已保留');
-  const { panel } = await openColumns(extension.page, route + 'A');
+  const { panel } = await openColumns(extension.page, `${route}A`);
   const count = extension.opened.length;
   await startMulti(panel);
   await panel.expectText(conflict);
@@ -55,19 +57,19 @@ test('目标栏目已有任务时不重复派发，原任务停止后可以继�
 });
 
 test('整个文档离开列表后释放占用，重新打开原列表可接管暂停进度', async ({ extension }) => {
-  const original = await openColumns(extension.page, route + 'B');
+  const original = await openColumns(extension.page, `${route}B`);
   await original.panel.press('开启自动化');
   await original.panel.expectText('本页待处理 0 篇 · 后台 1 篇');
   await original.panel.press('暂停自动化');
   await original.panel.expectText('手动暂停，已保留');
   await original.page.goto('about:blank');
-  const next = await openColumns(extension.page, route + 'B');
+  const next = await openColumns(extension.page, `${route}B`);
   await next.panel.expectText('已暂停');
   await next.panel.measure('button', '继续任务');
 });
 
 test('积分任务首次注册被拒绝，解除冲突后可以继续启动', async ({ extension }) => {
-  const other = await openColumns(extension.page, route + 'B');
+  const other = await openColumns(extension.page, `${route}B`);
   await extension.panel.setTarget('25');
   await extension.panel.press('开启自动化');
   await extension.panel.expectText('等待“我的积分”页面就绪');

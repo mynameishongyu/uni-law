@@ -1,57 +1,59 @@
-import type {Runtime} from '@/content/runtime';
-import type {ToPage,Range} from '@/protocol';
-import type {Goal} from '@/types/storage';
-type Query = {kind:Goal['kind']; range?:Range|null; scope?:string|null};
+import type { Runtime } from '@/content/runtime';
+import type { Range, ToPage } from '@/protocol';
+import type { Goal } from '@/types/storage';
+
+type Query = { kind: Goal['kind']; range?: Range | null; scope?: string | null };
 type Result = ToPage['query-points'][1];
+
 import { platform } from '@/platform';
 import { goals } from '@/task/goals';
 
-export function createPoints(runtime:Runtime) {
+export function createPoints(runtime: Runtime) {
   const { POINTS } = platform;
   const { compact, disabled, shown, spinning, text, typing } = runtime;
   const { today, equalRange } = goals;
 
-  const dayOf = (date:string) =>
+  const dayOf = (date: string) =>
     date
       ?.match(/\d+/g)
       ?.map(n => n.padStart(2, '0'))
       .join('-') ?? '';
   const scoreArea = '.work-points-content';
-  const summary = scoreArea + ' .warning-box .warning';
+  const summary = `${scoreArea} .warning-box .warning`;
   function rangeNow() {
     const boxes = shown(summary);
     if (boxes.length !== 1 || spinning()) return null;
     const m = text(boxes[0]).match(
       /^(\d{4}年\d{1,2}月\d{1,2}日)\s*[-–至]\s*(\d{4}年\d{1,2}月\d{1,2}日)\s*全部积分\s*(\d+|\d{1,3}(?:,\d{3})+)\s*分$/
     );
-    if (!m) return null;
-    const total = Number(m[3]!.replaceAll(',', '')),
-      start = dayOf(m[1]!),
-      end = dayOf(m[2]!);
+    if (!m?.[1] || !m[2] || !m[3]) return null;
+    const total = Number(m[3].replaceAll(',', '')),
+      start = dayOf(m[1]),
+      end = dayOf(m[2]);
     if (!Number.isSafeInteger(total) || start > end) return null;
     return { start, end, total };
   }
   function filters() {
-    const dates = shown(scoreArea + ' .ant-picker-range input');
-    const type = shown(scoreArea + ' form .ant-select-selection-item');
+    const dates = shown(`${scoreArea} .ant-picker-range input`);
+    const type = shown(`${scoreArea} form .ant-select-selection-item`);
     if (dates.length !== 2 || type.length !== 1 || compact(type[0]) !== '全部积分') return null;
-    const [from,to]=dates;
+    const [from, to] = dates;
     if (!(from instanceof HTMLInputElement && to instanceof HTMLInputElement)) return null;
-    return {start:from.value,end:to.value};
+    return { start: from.value, end: to.value };
   }
   const onPoints = () => location.hash.split('?')[0] === POINTS;
   const filterHelp = '请在“我的积分”选择截至今天的区间和“全部积分”，查询后继续。';
 
   // 看见一次查询结果更新后才允许推进。未更新的旧数字不能作本次回执。
   let querying = false;
-  async function queryScore({ kind, range, scope }:Query):Promise<Result> {
+  async function queryScore({ kind, range, scope }: Query): Promise<Result> {
     if (!onPoints()) return { error: '积分页已离开，请检查后继续。' };
     if (querying || spinning() || !shown(scoreArea).length) return { waiting: true };
     if (typing() && document.hasFocus()) return { error: '积分页正在编辑，待页面稳定后继续。' };
     const user = runtime.account();
     if (scope?.startsWith('account:')) {
       if (!user) return { waiting: true };
-      if ('account:' + (await platform.fingerprint(user)) !== scope)
+      if (`account:${await platform.fingerprint(user)}` !== scope)
         return { error: '积分页账号不一致，已暂停。' };
     }
     const day = today(Date.now()),
@@ -67,17 +69,17 @@ export function createPoints(runtime:Runtime) {
     if (kind === 'total' && selectedRange.start !== day)
       return { error: '当日总分需要将起止日期都设为今天，请调整后继续。' };
     if (range && !equalRange(range, selectedRange))
-      return { error: '查询区间发生变化，请恢复 ' + range.start + ' 至 ' + range.end + ' 后继续。' };
-    const buttons = shown(scoreArea + ' button#btn1').filter(el => compact(el) === '查询' && !disabled(el));
-    if (buttons.length !== 1) return { error: '未找到可用的积分查询按钮。' };
+      return { error: `查询区间发生变化，请恢复 ${range.start} 至 ${range.end} 后继续。` };
+    const buttons = shown(`${scoreArea} button#btn1`).filter(el => compact(el) === '查询' && !disabled(el));
+    const btn = buttons[0];
+    if (!btn || buttons.length !== 1) return { error: '未找到可用的积分查询按钮。' };
     querying = true;
     try {
-      const btn = buttons[0]!,
-        before = rangeNow();
+      const before = rangeNow();
       const waiting = () => spinning() || disabled(btn) || btn.classList.contains('ant-btn-loading');
       return await new Promise<Result>(resolve => {
-        let timer:ReturnType<typeof setTimeout>,
-          timeout:ReturnType<typeof setTimeout>,
+        let timer: ReturnType<typeof setTimeout>,
+          timeout: ReturnType<typeof setTimeout>,
           updated = false,
           stableSince = 0,
           last = '',
@@ -102,7 +104,7 @@ export function createPoints(runtime:Runtime) {
             stableSince = 0;
           }
         });
-        function finish(result:Result) {
+        function finish(result: Result) {
           if (finished) return;
           finished = true;
           observer.disconnect();

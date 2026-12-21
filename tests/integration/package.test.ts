@@ -1,21 +1,34 @@
-import { expect, onTestFinished, test } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import JSZip from 'jszip';
+import { expect, onTestFinished, test } from 'vitest';
 import { build } from '../../scripts/package.ts';
 
 const files = [
-  'LICENSE', 'REACT-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
-  'icons/LUCIDE-LICENSE.txt', 'icons/icon.svg', 'icons/16.png', 'icons/32.png',
-  'content-scripts/assistant.js', 'background.js', 'content-scripts/capture.js',
+  'LICENSE',
+  'REACT-LICENSE.txt',
+  'THIRD-PARTY-NOTICES.txt',
+  'icons/LUCIDE-LICENSE.txt',
+  'icons/icon.svg',
+  'icons/16.png',
+  'icons/32.png',
+  'content-scripts/assistant.js',
+  'background.js',
+  'content-scripts/capture.js',
 ];
 
 function fixture() {
   const root = mkdtempSync(join(realpathSync(tmpdir()), 'uni-law-test-'));
   onTestFinished(() => rmSync(root, { recursive: true, force: true }));
   const output = join(root, '.output/chrome-mv3');
-  for (const name of [...files, 'README.md', 'node_modules/tool/index.js', 'background.js.map', 'src/background/types.d.ts']) {
+  for (const name of [
+    ...files,
+    'README.md',
+    'node_modules/tool/index.js',
+    'background.js.map',
+    'src/background/types.d.ts',
+  ]) {
     const file = join(name === 'LICENSE' ? root : output, name);
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, name);
@@ -39,10 +52,10 @@ test('只打包 WXT 清单引用的脚本、图标与许可，重复构建结果
   const bytes = readFileSync(path);
   const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
   const names = [...files, 'manifest.json'].sort();
-  expect(Object.keys(zip.files)).toStrictEqual(names.map(name => 'uni-law/' + name));
+  expect(Object.keys(zip.files)).toStrictEqual(names.map(name => `uni-law/${name}`));
   for (const name of names) {
     const file = join(name === 'LICENSE' ? root : output, name);
-    expect(await zip.file('uni-law/' + name)!.async('nodebuffer')).toStrictEqual(readFileSync(file));
+    expect(await zip.file(`uni-law/${name}`)!.async('nodebuffer')).toStrictEqual(readFileSync(file));
   }
   expect(readFileSync(await build(root))).toStrictEqual(bytes);
 });

@@ -1,27 +1,37 @@
-import type {Task,Render,Services} from './types';
-import type {Snapshot} from '@/content/pages/list';
-import type {Mode} from '@/task/state';
-import type {Goal} from '@/types/storage';
-import type {Restored} from '@/protocol';
-type StartOptions = {target:string;kind:Goal['kind'];multi:boolean;includeRead?:boolean};
-import { controlAction, resumePosition } from '@/task/state';
+import type { Snapshot } from '@/content/pages/list';
+import type { Restored } from '@/protocol';
+import type { Mode } from '@/task/state';
+import type { Goal } from '@/types/storage';
+import type { Render, Services, Task } from './types';
+
+type StartOptions = { target: string; kind: Goal['kind']; multi: boolean; includeRead?: boolean };
+
 import { platform } from '@/platform';
 import { goals } from '@/task/goals';
+import { controlAction, resumePosition } from '@/task/state';
 import { createNavigation } from './navigation';
 import { createStep } from './step';
 
 // 定时器只属于当前文档。后台负责持久化进度，接管时必须先核对原列表。
-export function createRunner(services:Services, { render, repaint }:Render) {
+export function createRunner(services: Services, { render, repaint }: Render) {
   const { list, runtime, recovery } = services;
   const { LIST } = platform;
   const { snapshot } = list;
   const { request } = runtime;
   const nav = createNavigation(services, { pause, stop, finish });
   const { samePage, changedColumn, incomplete } = nav;
-  let task:Task|null = null;
+  let task: Task | null = null;
   let notice = '',
     inputError = false;
-  const step = createStep(services, { nav, pause, stop, finish, scheduleNext, repaint, owns: t => task === t });
+  const step = createStep(services, {
+    nav,
+    pause,
+    stop,
+    finish,
+    scheduleNext,
+    repaint,
+    owns: t => task === t,
+  });
 
   function reset(message = '') {
     if (task) stop(message);
@@ -36,7 +46,7 @@ export function createRunner(services:Services, { render, repaint }:Render) {
     repaint();
   }
 
-  function checkpoint(t:Task) {
+  function checkpoint(t: Task) {
     if (task !== t || !t.registered || t.mode === 'done') return;
     const state = recovery.pack(t);
     const stamp = JSON.stringify([location.hash, state]);
@@ -49,7 +59,7 @@ export function createRunner(services:Services, { render, repaint }:Render) {
     void pending.then(result => {
       if (task !== t || t.mode === 'done' || pending !== t.saving) return;
       t.saving = null;
-      if (typeof result==='object' && 'blocked' in result) {
+      if (typeof result === 'object' && 'blocked' in result) {
         // 后台已将上一栏目的进度置为暂停。等用户解除占用后重新申请目标栏目。
         t.savedStamp = '';
         markPaused(t, result.blocked);
@@ -61,7 +71,8 @@ export function createRunner(services:Services, { render, repaint }:Render) {
           t.retrySaveAt = Date.now() + 5000;
         }
       } else if (t.mode === 'paused') {
-        t.saveMessage = typeof result === 'object' && result.historyFailed ? '暂停进度已保存，但未能写入历史记录。' : '';
+        t.saveMessage =
+          typeof result === 'object' && result.historyFailed ? '暂停进度已保存，但未能写入历史记录。' : '';
       } else {
         if (t.driveAfterSave) drive(t);
         return;
@@ -70,7 +81,7 @@ export function createRunner(services:Services, { render, repaint }:Render) {
     });
   }
 
-  function restore(data:Restored, account:string) {
+  function restore(data: Restored, account: string) {
     task = recovery.restore(data, account);
     checkpoint(task);
     return task;
@@ -85,12 +96,12 @@ export function createRunner(services:Services, { render, repaint }:Render) {
     task = null;
   }
 
-  const running = (t:Task) =>
+  const running = (t: Task) =>
     task === t &&
     t.mode === 'running' &&
     t.account === runtime.account() &&
     (t.url === location.href || (t.position.kind === 'switch' && location.hash.startsWith(LIST)));
-  function start(s:Snapshot, settings:StartOptions) {
+  function start(s: Snapshot, settings: StartOptions) {
     if (!s.valid) {
       notice = '列表或页码尚未就绪，请等加载完成后再试。';
       return;
@@ -128,9 +139,8 @@ export function createRunner(services:Services, { render, repaint }:Render) {
       timer: 0,
       invalidAt: 0,
     };
-
   }
-  function markPaused(t:Task, reason:string, pauseReason = reason) {
+  function markPaused(t: Task, reason: string, pauseReason = reason) {
     clearTimeout(t.timer);
     t.timer = 0;
     t.epoch++;
@@ -140,12 +150,12 @@ export function createRunner(services:Services, { render, repaint }:Render) {
     t.saveMessage = '';
     t.ready = 0;
   }
-  function pause(t:Task, reason:string, pauseReason = reason) {
+  function pause(t: Task, reason: string, pauseReason = reason) {
     if (task !== t || t.mode !== 'running') return;
     markPaused(t, reason, pauseReason);
     checkpoint(t);
   }
-  function resume(t:Task, s:Snapshot) {
+  function resume(t: Task, s: Snapshot) {
     t.mode = 'running';
     t.saveMessage = '';
     t.retrySaveAt = 0;
@@ -162,13 +172,17 @@ export function createRunner(services:Services, { render, repaint }:Render) {
       t.goal.opening = undefined;
       t.goal.after = 0;
     }
-    t.position = resumePosition(t.position, t.lastProgress, s.valid && samePage(t, s),
-      s.selected === t.place?.key && location.href === t.url);
+    t.position = resumePosition(
+      t.position,
+      t.lastProgress,
+      s.valid && samePage(t, s),
+      s.selected === t.place?.key && location.href === t.url
+    );
     t.waitRead = t.invalidAt = 0;
     t.hint = '正在恢复任务';
     checkpoint(t);
   }
-  function stop(reason:string) {
+  function stop(reason: string) {
     if (task) {
       const old = task;
       clearTimeout(old.timer);
@@ -177,7 +191,7 @@ export function createRunner(services:Services, { render, repaint }:Render) {
     }
     notice = reason;
   }
-  function finish(t:Task) {
+  function finish(t: Task) {
     t.mode = 'done';
     if (t.goal) {
       t.reached = goals.remaining(t.goal) === 0;
@@ -193,7 +207,7 @@ export function createRunner(services:Services, { render, repaint }:Render) {
       status: t.goal ? (t.reached ? '已达标' : '未达标') : '已完成',
     });
   }
-  function authorize(run:string, score = false) {
+  function authorize(run: string, score = false) {
     if (!task || run !== task.run || task.mode === 'done') return 'stopped';
     if (task.position.kind !== 'ready' || task.account !== runtime.account()) return 'paused';
     if (task.url !== location.href) return 'stopped';
@@ -204,14 +218,14 @@ export function createRunner(services:Services, { render, repaint }:Render) {
     return running(task) && s.valid && samePage(task, s) ? 'running' : 'paused';
   }
 
-  function scheduleNext(t:Task, current:()=>boolean) {
+  function scheduleNext(t: Task, current: () => boolean) {
     t.timer = setTimeout(() => {
       t.timer = 0;
       if (current()) render();
     }, 800);
   }
 
-  async function drive(t:Task) {
+  async function drive(t: Task) {
     if (t.busy || t.timer || !running(t)) return;
     // 继续或换栏后等待后台确认归属，保留等待期间已到达的轮询。
     t.driveAfterSave = Boolean(t.saving);
@@ -219,28 +233,28 @@ export function createRunner(services:Services, { render, repaint }:Render) {
     const epoch = t.epoch,
       current = () => running(t) && t.epoch === epoch;
     t.busy = true;
-    let verified;
+    let verified: Snapshot | undefined;
     try {
-      verified = await step(t, current);
+      verified = (await step(t, current)) || undefined;
     } catch (error) {
       console.warn('[UniLaw]', String(error));
       if (current()) pause(t, '页面结构或扩展状态异常，请核对后继续。');
     } finally {
       t.busy = false;
       checkpoint(t);
-      repaint(verified || undefined);
+      repaint(verified);
     }
   }
 
   // 消息或定时器可能刚刚改变任务状态，只响应画面上对应的操作。
-  function control(expected:Mode, settings?:StartOptions) {
-    const action = controlAction(task?.mode ?? 'idle',expected);
+  function control(expected: Mode, settings?: StartOptions) {
+    const action = controlAction(task?.mode ?? 'idle', expected);
     if (action === 'ignore') return;
-    if (task && action === 'pause') pause(task, '手动暂停，已保留第 ' + task.page + ' 页的进度。');
+    if (task && action === 'pause') pause(task, `手动暂停，已保留第 ${task.page} 页的进度。`);
     else if (task && action === 'resume') resume(task, snapshot());
-    else if (action==='start' && settings) start(snapshot(), settings);
+    else if (action === 'start' && settings) start(snapshot(), settings);
   }
-  function tick(s:Snapshot) {
+  function tick(s: Snapshot) {
     if (task && task.position.kind !== 'locate' && changedColumn(task, s)) stop('栏目已切换，原任务已停止。');
     if (task?.mode === 'paused' && task.retrySaveAt && Date.now() >= task.retrySaveAt) checkpoint(task);
     repaint(s);

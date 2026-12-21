@@ -12,27 +12,39 @@ test('浏览器重启后保留暂停进度，定位原页，未收到回执的�
   await panel.expectText('已暂停');
   // 直接从扩展的 IndexedDB 读取已提交的进度，避免只验证面板内存。
   const worker = await until('扩展后台已启动', () =>
-    page.context().serviceWorkers().find(w => w.url().startsWith('chrome-extension://')));
-  await until('Dexie 保存第 2 页进度和暂停历史', () => worker.evaluate(async () => {
-    function read<T>(request: IDBRequest<T>): Promise<T> {
-      return new Promise((resolve, reject) => {
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-      });
-    }
-    const db = await read(indexedDB.open('UniLaw'));
-    try {
-      const tx = db.transaction(['progress', 'history']);
-      const [tasks, history] = await Promise.all([
-        read(tx.objectStore('progress').getAll()), read(tx.objectStore('history').getAll()),
-      ]);
-      const state = tasks[0]?.state;
-      return state?.mode === 'paused' && state.page === '2' && state.cursor === 1 &&
-        state.seen[0] === 'post-2' && history[0]?.row.status === '已暂停';
-    } finally {
-      db.close();
-    }
-  }));
+    page
+      .context()
+      .serviceWorkers()
+      .find(w => w.url().startsWith('chrome-extension://'))
+  );
+  await until('Dexie 保存第 2 页进度和暂停历史', () =>
+    worker.evaluate(async () => {
+      function read<T>(request: IDBRequest<T>): Promise<T> {
+        return new Promise((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      }
+      const db = await read(indexedDB.open('UniLaw'));
+      try {
+        const tx = db.transaction(['progress', 'history']);
+        const [tasks, history] = await Promise.all([
+          read(tx.objectStore('progress').getAll()),
+          read(tx.objectStore('history').getAll()),
+        ]);
+        const state = tasks[0]?.state;
+        return (
+          state?.mode === 'paused' &&
+          state.page === '2' &&
+          state.cursor === 1 &&
+          state.seen[0] === 'post-2' &&
+          history[0]?.row.status === '已暂停'
+        );
+      } finally {
+        db.close();
+      }
+    })
+  );
   expect(await worker.evaluate(() => chrome.storage.local.get(null))).toEqual({});
 
   const restored = await extension.restart();
@@ -51,7 +63,11 @@ test('暂停写入全部失败会提示并重试，仅历史不可写时仍能�
   await panel.press('开启自动化');
   await panel.expectText('本页待处理 0 篇 · 后台 1 篇');
   const worker = await until('扩展后台已启动', () =>
-    page.context().serviceWorkers().find(w => w.url().startsWith('chrome-extension://')));
+    page
+      .context()
+      .serviceWorkers()
+      .find(w => w.url().startsWith('chrome-extension://'))
+  );
   // 在此用例的临时浏览器里先禁止写入进度与历史，再单独恢复进度表。
   await worker.evaluate(() => {
     const { add, put } = IDBObjectStore.prototype;
@@ -63,7 +79,11 @@ test('暂停写入全部失败会提示并重试，仅历史不可写时仍能�
       if (this.name === 'progress') throw new DOMException('模拟进度写入失败', 'QuotaExceededError');
       return put.apply(this, args);
     };
-    Object.assign(globalThis, { restoreProgress: () => { IDBObjectStore.prototype.put = put; } });
+    Object.assign(globalThis, {
+      restoreProgress: () => {
+        IDBObjectStore.prototype.put = put;
+      },
+    });
   });
   await panel.press('暂停自动化');
   await panel.expectText('暂停状态保存失败，刷新或重启可能自动继续');

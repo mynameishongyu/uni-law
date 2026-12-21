@@ -1,29 +1,43 @@
-import type {Runtime} from '@/content/runtime';
+import type { Runtime } from '@/content/runtime';
+
 type Detail = {
- url:string;managed:boolean;released:boolean;claiming:boolean;waiting:boolean;owned:boolean;
- locked:boolean;checking:boolean;closing:boolean;observed:HTMLElement|null;
- stableAt:number;activeAt:number;closeAccount?:string;
+  url: string;
+  managed: boolean;
+  released: boolean;
+  claiming: boolean;
+  waiting: boolean;
+  owned: boolean;
+  locked: boolean;
+  checking: boolean;
+  closing: boolean;
+  observed: HTMLElement | null;
+  stableAt: number;
+  activeAt: number;
+  closeAccount?: string;
 };
-export function createDetail(runtime:Pick<Runtime,'account'|'text'|'shown'|'spinning'|'disabled'|'request'>) {
+export function createDetail(
+  runtime: Pick<Runtime, 'account' | 'text' | 'shown' | 'spinning' | 'disabled' | 'request'>
+) {
   const { text, shown, spinning, disabled, request } = runtime;
-  let detail:Detail|null = null;
+  let detail: Detail | null = null;
   const button = '.review-content-bottom-item';
-  const active = (b:HTMLElement|null) => Boolean(b?.classList.contains('review-content-bottom-item-active'));
-  const eligible = (b:HTMLElement|null) => b && !active(b) && text(b) === '点赞' && !disabled(b);
+  const active = (b: HTMLElement | null) =>
+    Boolean(b?.classList.contains('review-content-bottom-item-active'));
+  const eligible = (b: HTMLElement | null) => b && !active(b) && text(b) === '点赞' && !disabled(b);
   function control() {
     const items = shown(button).filter(e => text(e).includes('点赞'));
-    return items.length === 1 ? items[0]! : null;
+    return items.length === 1 ? (items[0] ?? null) : null;
   }
 
   // 详情只接受后台登记的文档。用户接管、切换文章或操作结果不明时不再自动点击。
-  function release(d:Detail|null) {
+  function release(d: Detail | null) {
     if (!d || d.released) return;
     d.released = true;
     d.managed = false;
     if (d.claiming || d.waiting || d.owned) void request('release');
   }
   function enter() {
-    const d = (detail = {
+    detail = {
       url: location.href,
       managed: false,
       released: false,
@@ -36,10 +50,10 @@ export function createDetail(runtime:Pick<Runtime,'account'|'text'|'shown'|'spin
       observed: null,
       stableAt: 0,
       activeAt: 0,
-    });
-    if (document.hidden) void claim(d);
+    };
+    if (document.hidden) void claim(detail);
   }
-  async function claim(d:Detail) {
+  async function claim(d: Detail) {
     d.claiming = true;
     d.waiting = false;
     const ok = await request('claim', { account: runtime.account() });
@@ -50,7 +64,7 @@ export function createDetail(runtime:Pick<Runtime,'account'|'text'|'shown'|'spin
     if (d.released || d !== detail || d.url !== location.href || !document.hidden) release(d);
     else d.managed = d.owned;
   }
-  function observe(d:Detail) {
+  function observe(d: Detail) {
     const b = control();
     if (b !== d.observed || !b || spinning()) {
       d.observed = b;
@@ -63,7 +77,7 @@ export function createDetail(runtime:Pick<Runtime,'account'|'text'|'shown'|'spin
     } else d.activeAt = 0;
     return b;
   }
-  function doLike(d:Detail, b:HTMLElement) {
+  function doLike(d: Detail, b: HTMLElement) {
     if (
       !d.managed ||
       !document.hidden ||
@@ -77,7 +91,7 @@ export function createDetail(runtime:Pick<Runtime,'account'|'text'|'shown'|'spin
     d.locked = true;
     b.click();
   }
-  async function checkDetail(d:Detail) {
+  async function checkDetail(d: Detail) {
     if (d.checking || !d.managed || d.closing || !document.hidden || spinning()) return;
     d.checking = true;
     try {
@@ -119,16 +133,16 @@ export function createDetail(runtime:Pick<Runtime,'account'|'text'|'shown'|'spin
     observe(detail);
     if (detail.managed) void checkDetail(detail);
   }
-  function confirmClose(url:string) {
+  function confirmClose(url: string) {
     return Boolean(
       detail?.managed &&
-      detail.closing &&
-      detail.closeAccount === runtime.account() &&
-      document.hidden &&
-      !spinning() &&
-      detail.url === location.href &&
-      location.href === url &&
-      active(control())
+        detail.closing &&
+        detail.closeAccount === runtime.account() &&
+        document.hidden &&
+        !spinning() &&
+        detail.url === location.href &&
+        location.href === url &&
+        active(control())
     );
   }
   function leave() {

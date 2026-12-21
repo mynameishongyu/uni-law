@@ -48,7 +48,9 @@ jobs:
         run: |
           corepack enable pnpm
           pnpm install --frozen-lockfile --ignore-scripts
-      - name: 检查扩展、测试和配置的类型
+      - name: 检查格式、代码质量与任务模块依赖
+        run: pnpm check
+      - name: 严格检查扩展、脚本、测试和配置的类型
         run: pnpm typecheck
       - name: 使用 Vitest 运行单元、集成和组件测试
         run: pnpm test:coverage

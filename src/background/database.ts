@@ -1,6 +1,6 @@
-import {safeParse,array} from 'valibot';
-import {historySchema,readSaved} from '@/types/archive';
 import { Dexie, type DexieOptions, type Table } from 'dexie';
+import { array, safeParse } from 'valibot';
+import { historySchema, readSaved } from '@/types/archive';
 import type { HistoryRow, SavedProgress } from '@/types/storage';
 
 export const historyLimit = 100;
@@ -43,9 +43,9 @@ async function migrateLegacy(db: Database, local: typeof chrome.storage.local) {
             await db.progress.add({ scope: progress[1], state });
           }
         } else if (history?.[1]) {
-          const scope=history[1];
-          const parsed=safeParse(array(historySchema),value);
-          if(!parsed.success) continue;
+          const scope = history[1];
+          const parsed = safeParse(array(historySchema), value);
+          if (!parsed.success) continue;
           const rows = parsed.output.slice(0, historyLimit).reverse();
           await db.history.bulkAdd(rows.map(row => ({ scope, row })));
         } else continue;

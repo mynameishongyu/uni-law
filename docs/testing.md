@@ -8,7 +8,8 @@
 
 | 改动 | 检查命令 | 重点 |
 | --- | --- | --- |
-| 扩展、测试或配置的类型 | `pnpm typecheck` | 先执行 `wxt prepare` 生成类型，再用 `tsc --noEmit` 检查源码、测试和构建配置。 |
+| 代码风格与任务模块依赖 | `pnpm check` | Biome 检查格式、导入和代码质量。用 `pnpm format` 应用安全修复，检查差异后再提交。 |
+| 扩展、脚本、测试或配置的类型 | `pnpm typecheck` | 先执行 `wxt prepare` 生成类型，再用 `tsc --noEmit` 严格检查源码、打包脚本、测试和构建配置。 |
 | 计分和面板状态 | `pnpm test:unit` | [Vitest 单元测试](../tests/unit/)验证积分基线、北京时间跨日、待办数量和面板文案。 |
 | 消息、任务、导航、存储和打包逻辑 | `pnpm test:integration` | [集成测试](../tests/integration/)验证标签页归属、任务恢复、Dexie 事务和打包脚本。[积分页测试](../tests/integration/points.test.ts)用模拟时钟区分结果未刷新和积分未增加。 |
 | React 面板交互 | `pnpm test:components` | [组件测试](../tests/components/panel.test.tsx)在 jsdom 中通过 Testing Library 和 user-event 操作 shadcn 组件，检查按钮状态、表单选择、折叠操作和清空历史的确认与失败处理。 |
@@ -17,13 +18,14 @@
 
 [Vitest 配置](../vitest.config.ts)使用 WXT 插件解析项目路径并提供模拟扩展 API。[测试辅助代码](../tests/helpers/extension.ts)用 `fake-indexeddb` 为每个浏览器配置提供独立的 IndexedDB，运行真实的 Dexie 表结构、查询和事务。模拟 worker 重启时保留会话和数据库，模拟浏览器重启时丢弃会话。[存储测试](../tests/integration/storage.test.ts)还覆盖旧版导入、事务回滚、清理失败重试和停止后不再恢复。
 
-`pnpm test:coverage` 运行与 `pnpm test` 相同的用例，用 V8 统计 `src/` 下的 JS、TS 和 TSX，排除类型声明。打开 `coverage/index.html` 查看未覆盖的行和分支。生产包检查和 Playwright 测试单独计数。CI 的 `vitest-coverage` 附件保留 7 天。
+`pnpm test:coverage` 运行与 `pnpm test` 相同的用例，用 V8 统计 `src/` 下的 TS 和 TSX，包含存档校验逻辑，排除纯类型声明。打开 `coverage/index.html` 查看未覆盖的行和分支。生产包检查和 Playwright 测试单独计数。CI 的 `vitest-coverage` 附件保留 7 天。
 
 ## 本地复现 PR 检查
 
 首次使用或 Playwright 版本变化后，执行 `pnpm exec playwright install --no-shell chromium`。Linux 环境缺少系统库时可加 `--with-deps`。以下命令使用本地模拟数据，无需登录平台。
 
 ```sh
+pnpm check
 pnpm typecheck
 pnpm test:coverage
 pnpm build

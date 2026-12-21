@@ -1,5 +1,5 @@
-import {installCapture} from '@/content/capture';
 import { defineContentScript } from 'wxt/utils/define-content-script';
+import { installCapture } from '@/content/capture';
 import { MATCH } from '@/platform';
 
 export default defineContentScript({

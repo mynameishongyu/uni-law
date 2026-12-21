@@ -1,7 +1,7 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import { MATCH } from '@/platform';
 import { startContent } from '@/content/controller';
 import { createPanel } from '@/panel/mount';
+import { MATCH } from '@/platform';
 
 export default defineContentScript({
   matches: [MATCH],

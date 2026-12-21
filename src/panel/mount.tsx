@@ -1,18 +1,19 @@
-import { HistoryDialog } from '@/panel/components/history';
-import type { Connection, PanelTask, Settings, Snapshot, TaskState } from './view-model';
-import type { PanelActions } from './app';
-import { createRoot } from 'react-dom/client';
-import { Panel } from './app';
-import { panelView } from './view-model';
 import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline';
+import { createRoot } from 'react-dom/client';
 import styles from '@/assets/styles/panel.css?inline';
+import { HistoryDialog } from '@/panel/components/history';
+import type { PanelActions } from './app';
+import { Panel } from './app';
+import type { Connection, PanelTask, Settings, Snapshot, TaskState } from './view-model';
+import { panelView } from './view-model';
 
 const defaults: Settings = { target: '', kind: 'delta', multi: false, includeRead: true };
 
 // 每个列表文档只挂载一次。切换账号或恢复存档时重建表单，普通轮询保留输入焦点。
 export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelActions) {
   const host = document.createElement('div');
-  host.style.cssText = 'all:initial;position:fixed;z-index:2147483646;left:min(16px,3vw);bottom:min(18px,3vh);';
+  host.style.cssText =
+    'all:initial;position:fixed;z-index:2147483646;left:min(16px,3vw);bottom:min(18px,3vh);';
   const shadow = host.attachShadow({ mode: 'closed' });
   const style = document.createElement('style');
   style.textContent = styles;
@@ -40,8 +41,13 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
       host.style.display = 'block';
       root.render(
         <HistoryDialog key={revision} container={overlays} request={actions.historyRequest}>
-          <Panel manifest={manifest} actions={actions} view={view}
-            connection={connection} initialSettings={settings} />
+          <Panel
+            manifest={manifest}
+            actions={actions}
+            view={view}
+            connection={connection}
+            initialSettings={settings}
+          />
         </HistoryDialog>
       );
     },

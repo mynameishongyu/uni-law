@@ -1,15 +1,15 @@
-import type { Storage } from '@/background/storage';
 import type { Session } from '@/background/session';
-import type { Command, Sender } from '@/protocol';
-import {sendToPage} from '@/protocol';
+import type { Storage } from '@/background/storage';
 import { platform } from '@/platform';
+import type { Command, Sender } from '@/protocol';
+import { sendToPage } from '@/protocol';
 
-export function createDetailCommand(api:typeof chrome, storage:Storage, session:Session) {
+export function createDetailCommand(api: typeof chrome, storage: Storage, session: Session) {
   const { detailId } = platform;
   const { childKey, jobKey, get, put } = storage;
   const { gate, settle } = session;
 
-  function safeTab(tab:chrome.tabs.Tab, rec:import('@/types/storage').Child) {
+  function safeTab(tab: chrome.tabs.Tab, rec: import('@/types/storage').Child) {
     return (
       tab &&
       !tab.active &&
@@ -20,7 +20,7 @@ export function createDetailCommand(api:typeof chrome, storage:Storage, session:
     );
   }
 
-  async function detailCommand(msg:Command<"release"|"claim"|"close"|"check">, sender:Sender) {
+  async function detailCommand(msg: Command<'release' | 'claim' | 'close' | 'check'>, sender: Sender) {
     const id = sender.tab.id,
       key = childKey(id),
       rec = await get(key);
@@ -45,7 +45,7 @@ export function createDetailCommand(api:typeof chrome, storage:Storage, session:
     }
     if (job.scope.startsWith('account:')) {
       if (!msg.account) return msg.kind === 'claim' ? 'waiting' : 'paused';
-      if ('account:' + await platform.fingerprint(msg.account) !== job.scope) {
+      if (`account:${await platform.fingerprint(msg.account)}` !== job.scope) {
         await settle(id, '详情页账号不一致，已转为手动管理');
         return false;
       }
@@ -62,7 +62,8 @@ export function createDetailCommand(api:typeof chrome, storage:Storage, session:
     }
     if (mode === 'paused' || msg.kind === 'check') return mode;
     if (msg.kind !== 'close') return false;
-    const confirmed = await sendToPage(api,
+    const confirmed = await sendToPage(
+      api,
       id,
       { kind: 'confirm-close', url: rec.url },
       { documentId: rec.document }

@@ -1,39 +1,41 @@
-import type {Runtime} from '@/content/runtime';
-export function createList(runtime:Runtime) {
+import type { Runtime } from '@/content/runtime';
+export function createList(runtime: Runtime) {
   const { text, visible, compact, shown, spinning, disabled } = runtime;
   const header = '.publicity-more-right-cart-list-header';
 
   // 标题可含 SVG、图标或空节点。已读标记不参与文章匹配。
-  const read = (h:HTMLElement) => /(^|\s)已读$/.test(text(h)) || [...h.children].some(c => text(c) === '已读');
-  const name = (h:HTMLElement) =>
+  const read = (h: HTMLElement) =>
+    /(^|\s)已读$/.test(text(h)) || [...h.children].some(c => text(c) === '已读');
+  const name = (h: HTMLElement) =>
     text(h)
       .replace(/\s*已读\s*$/, '')
       .trim();
 
   // 平台同名条目按“分组 + 栏目”区分。只查左侧栏目卡片，不触碰页面其他菜单。
   const card = '.publicity-more-left-cart';
-  const group = card + '-column';
-  const item = group + '-list-item';
-  const title = group + '-title';
-  const key = (section:string, name:string) => JSON.stringify([section, name]);
+  const group = `${card}-column`;
+  const item = `${group}-list-item`;
+  const title = `${group}-title`;
+  const key = (section: string, name: string) => JSON.stringify([section, name]);
   function selectedColumn() {
-    const choices = shown(card + ' ' + item + '.choosed');
-    if (choices.length !== 1) return null;
-    const choice = choices[0]!;
+    const choices = shown(`${card} ${item}.choosed`);
+    const choice = choices[0];
+    if (!choice || choices.length !== 1) return null;
     const label = text(choice);
     const section = text(choice.closest(group)?.querySelector(title));
     return { key: key(section, label), label };
   }
   function menu() {
     const roots = shown(card);
-    if (roots.length !== 1) return { error: '未识别到唯一的左侧栏目区，请检查列表。' };
+    const root = roots[0];
+    if (!root || roots.length !== 1) return { error: '未识别到唯一的左侧栏目区，请检查列表。' };
     const groups = [],
       entries = [],
       keys = new Set();
-    for (const el of roots[0]!.querySelectorAll<HTMLElement>(group)) {
+    for (const el of root.querySelectorAll<HTMLElement>(group)) {
       if (!visible(el)) continue;
       const section = text(el.querySelector(title));
-      const expand = [...el.querySelectorAll<HTMLElement>(group + '-more button')].find(
+      const expand = [...el.querySelectorAll<HTMLElement>(`${group}-more button`)].find(
         b => visible(b) && !disabled(b) && compact(b) === '展开'
       );
       groups.push({ section, expand });
@@ -41,7 +43,7 @@ export function createList(runtime:Runtime) {
         const label = text(link);
         if (!section || !label || !visible(link) || disabled(link)) continue;
         const id = key(section, label);
-        if (keys.has(id)) return { error: '「' + section + '」下有重名栏目，请核对后继续。' };
+        if (keys.has(id)) return { error: `「${section}」下有重名栏目，请核对后继续。` };
         keys.add(id);
         entries.push({ key: id, section, label, el: link, expand });
       }
@@ -52,8 +54,8 @@ export function createList(runtime:Runtime) {
     const hidden = groups.find(g => g.expand && crumbs.includes(g.section));
     return { groups, entries, index, current: entries[index], next: entries[index + 1], hidden };
   }
-  function inMenu(el:Element) {
-    return el?.closest?.(card + ' ' + item);
+  function inMenu(el: Element) {
+    return el?.closest?.(`${card} ${item}`);
   }
   function empty() {
     return shown(
@@ -63,21 +65,24 @@ export function createList(runtime:Runtime) {
   }
 
   // 切栏时只向任务传递节点标识，不让任务持有旧列表的 DOM。
-  const rows = new WeakMap<HTMLElement,number>();
+  const rows = new WeakMap<HTMLElement, number>();
   let sequence = 0;
   function snapshot() {
     const list = shown(header),
       bars = shown('.ant-pagination');
     if (list[0] && !rows.has(list[0])) rows.set(list[0], ++sequence);
-    const bar = bars.length === 1 ? bars[0]! : null;
+    const bar = bars.length === 1 ? (bars[0] ?? null) : null;
     const page = bars.length ? text(bar?.querySelector('.ant-pagination-item-active')) : '1';
     const arrow = bar?.querySelector<HTMLElement>('.ant-pagination-next');
     const column = shown('.ant-breadcrumb').map(text).join('|');
-    const signature = JSON.stringify(list.map(h => [name(h), h.querySelector<HTMLAnchorElement>('a[href]')?.href || '']));
+    const signature = JSON.stringify(
+      list.map(h => [name(h), h.querySelector<HTMLAnchorElement>('a[href]')?.href || ''])
+    );
     const readFlags = list.map(read);
     const selection = selectedColumn();
     const noArticles = list.length === 0 && empty();
-    const valid = /^[1-9]\d*$/.test(page) && (list.length > 0 || noArticles) && list.every(name) && !spinning();
+    const valid =
+      /^[1-9]\d*$/.test(page) && (list.length > 0 || noArticles) && list.every(name) && !spinning();
     return {
       list,
       firstRow: list[0] && rows.get(list[0]),
@@ -94,9 +99,11 @@ export function createList(runtime:Runtime) {
       count: readFlags.filter(Boolean).length,
     };
   }
-  function gotoPage(bar:HTMLElement | null, page:string) {
+  function gotoPage(bar: HTMLElement | null, page: string) {
     if (!bar) return false;
-    const item = [...bar.querySelectorAll<HTMLElement>('.ant-pagination-item')].find(e => text(e) === page && visible(e));
+    const item = [...bar.querySelectorAll<HTMLElement>('.ant-pagination-item')].find(
+      e => text(e) === page && visible(e)
+    );
     if (item && !disabled(item)) {
       item.click();
       return true;
@@ -121,7 +128,9 @@ export function createList(runtime:Runtime) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
     for (const type of ['keydown', 'keyup'])
-      input.dispatchEvent(new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true }));
+      input.dispatchEvent(
+        new KeyboardEvent(type, { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true })
+      );
     return true;
   }
 
@@ -129,15 +138,15 @@ export function createList(runtime:Runtime) {
     return shown('button#btn1').find(b => compact(b) === '查询' && !disabled(b));
   }
 
-  function matchesBreadcrumb(section:string, label:string) {
+  function matchesBreadcrumb(section: string, label: string) {
     const crumbs = shown('.ant-breadcrumb-link').map(text);
     return !crumbs.length || (crumbs.includes(section) && crumbs.includes(label));
   }
 
   // 与主页面脚本约定事件名。每次解析后立即移除文章地址。
-  function getTarget(h:HTMLElement) {
+  function getTarget(h: HTMLElement) {
     const attr = 'data-uni-law-destination';
-    return new Promise<string|null>(resolve => {
+    return new Promise<string | null>(resolve => {
       const timeout = setTimeout(() => {
         h.dispatchEvent(new Event('uni-law:cancel'));
         done();
@@ -159,4 +168,4 @@ export function createList(runtime:Runtime) {
 }
 
 export type List = ReturnType<typeof createList>;
-export type Snapshot = ReturnType<List["snapshot"]>;
+export type Snapshot = ReturnType<List['snapshot']>;

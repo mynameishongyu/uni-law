@@ -1,16 +1,16 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { createRuntime } from '@/content/runtime';
 import { createPoints } from '@/content/pages/points';
+import { createRuntime } from '@/content/runtime';
 import { platform } from '@/platform';
 
 const day = '2026-01-10';
 const options = { kind: 'total' as const, range: { start: day, end: day }, scope: null };
-const summary = (score: string) => '2026年1月10日 至 2026年1月10日 全部积分 ' + score + ' 分';
+const summary = (score: string) => `2026年1月10日 至 2026年1月10日 全部积分 ${score} 分`;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.setSystemTime(new Date(day + 'T12:00:00+08:00'));
+  vi.setSystemTime(new Date(`${day}T12:00:00+08:00`));
   window.history.replaceState(null, '', platform.POINTS);
   document.body.innerHTML = `
     <main class="work-points-content" data-current-user-id="sample">

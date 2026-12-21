@@ -5,7 +5,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { Panel, type PanelActions } from '@/panel/app';
 import { HistoryDialog } from '@/panel/components/history';
-import { panelView, type PanelTask } from '@/panel/view-model';
+import { type PanelTask, panelView } from '@/panel/view-model';
 import { listSnapshot } from '../helpers/list';
 
 afterEach(cleanup);
@@ -15,10 +15,17 @@ const settings = { target: '', kind: 'delta', multi: false, includeRead: true } 
 const page = listSnapshot(['文章一', '文章二']);
 const history = {
   scope: 'account:sample',
-  rows: [{
-    status: '已暂停', column: '工作动态', page: '3', confirmed: 2,
-    missed: 0, at: 123, reason: '手动暂停',
-  }],
+  rows: [
+    {
+      status: '已暂停',
+      column: '工作动态',
+      page: '3',
+      confirmed: 2,
+      missed: 0,
+      at: 123,
+      reason: '手动暂停',
+    },
+  ],
 };
 const button = (name: string) => screen.getByRole('button', { name });
 
@@ -27,7 +34,9 @@ function setup(ready = true) {
   const overlays = document.body.appendChild(document.createElement('div'));
   onTestFinished(() => overlays.remove());
   const actions = {
-    controlTask: vi.fn(), stopTask: vi.fn(), clearInputError: vi.fn(),
+    controlTask: vi.fn(),
+    stopTask: vi.fn(),
+    clearInputError: vi.fn(),
     historyRequest: vi.fn(),
   } satisfies PanelActions;
   function panel(ready: boolean, task: PanelTask | null = null) {
@@ -35,8 +44,13 @@ function setup(ready = true) {
     const view = panelView(page, state, { ready });
     return (
       <HistoryDialog container={overlays} request={actions.historyRequest}>
-        <Panel manifest={manifest} actions={actions} connection={{ ready }}
-          view={view} initialSettings={settings} />
+        <Panel
+          manifest={manifest}
+          actions={actions}
+          connection={{ ready }}
+          view={view}
+          initialSettings={settings}
+        />
       </HistoryDialog>
     );
   }
@@ -71,15 +85,25 @@ test('输入目标自动开启切栏，手动修改范围后继续输入和刷�
   expect(button('开启自动化')).toHaveAccessibleDescription(/只打开未读文章/);
   await user.click(button('开启自动化'));
   expect(actions.controlTask).toHaveBeenCalledWith('idle', {
-    target: '25', kind: 'range', multi: false, explicitScope: true, includeRead: false,
+    target: '25',
+    kind: 'range',
+    multi: false,
+    explicitScope: true,
+    includeRead: false,
   });
 });
 
 test('折叠后仍能暂停和继续，展开后可以停止任务', async () => {
   const { user, actions, refresh } = setup();
   const task: PanelTask = {
-    mode: 'running', size: 2, cursor: 1, includeRead: true, multi: false, visited: new Set(),
-    stats: { confirmed: 1, missed: 0, pending: 0 }, hint: '正在逐篇核对',
+    mode: 'running',
+    size: 2,
+    cursor: 1,
+    includeRead: true,
+    multi: false,
+    visited: new Set(),
+    stats: { confirmed: 1, missed: 0, pending: 0 },
+    hint: '正在逐篇核对',
   };
   refresh(task);
   await user.click(button('收起'));
@@ -87,14 +111,20 @@ test('折叠后仍能暂停和继续，展开后可以停止任务', async () =>
   await user.click(button('暂停自动化'));
   refresh({ ...task, mode: 'paused', hint: '手动暂停' });
   await user.click(button('继续任务'));
-  expect(actions.controlTask.mock.calls).toEqual([['running', settings], ['paused', settings]]);
+  expect(actions.controlTask.mock.calls).toEqual([
+    ['running', settings],
+    ['paused', settings],
+  ]);
   await user.click(button('展开'));
   await user.click(button('停止任务'));
   expect(actions.stopTask).toHaveBeenCalledOnce();
 });
 
 test('取消清空不发送请求，确认后只处理当前账号，失败时保留原记录', async () => {
-  const { user, actions: { historyRequest } } = setup();
+  const {
+    user,
+    actions: { historyRequest },
+  } = setup();
   historyRequest.mockResolvedValueOnce(history).mockResolvedValueOnce(false);
   await user.click(button('历史记录'));
   const row = '工作动态 · 第 3 页';

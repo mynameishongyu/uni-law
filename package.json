@@ -12,6 +12,8 @@
   "scripts": {
     "dev": "wxt -b chrome",
     "build": "wxt build -b chrome && node scripts/package.ts",
+    "check": "biome check --error-on-warnings",
+    "format": "biome check --write",
     "typecheck": "wxt prepare && tsc --noEmit",
     "test": "vitest run tests/unit tests/integration tests/components",
     "test:watch": "vitest --watch tests/unit tests/integration tests/components",
@@ -24,6 +26,7 @@
     "test:e2e:ui": "playwright test --ui"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.11",
     "@playwright/test": "1.66.1",
     "@tailwindcss/postcss": "4.3.5",
     "@testing-library/dom": "10.4.2",

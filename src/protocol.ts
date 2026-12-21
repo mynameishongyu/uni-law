@@ -3,7 +3,10 @@ import type { CheckpointResult, Goal, HistoryRow, ProgressSnapshot, SavedProgres
 export type Stats = { pending: number; confirmed: number; missed: number; records?: string[] };
 export type Status = Stats & { seen?: string[] };
 export type Restored = { saved: SavedProgress; stats: Stats };
-export type ConnectionResult = { temporary?: boolean; blocked?: string } & (Restored | { saved?: never; stats?: never });
+export type ConnectionResult = { temporary?: boolean; blocked?: string } & (
+  | Restored
+  | { saved?: never; stats?: never }
+);
 export type Range = NonNullable<Goal['range']>;
 export type ScoreQuery = { mode: Goal['kind']; range?: Range };
 export type Score = { total: number; date: string; range: Range };
@@ -29,8 +32,10 @@ export interface ToBackground {
   close: [Account, true | 'paused'];
   'points-ready': [undefined, boolean];
   'points-leave': [undefined, boolean];
-  score: [Running & ScoreQuery & { tabId?: number; opening?: number; allowOpen: boolean; reloading?: boolean },
-    (Score & { tabId: number }) | PendingScore | Failure];
+  score: [
+    Running & ScoreQuery & { tabId?: number; opening?: number; allowOpen: boolean; reloading?: boolean },
+    (Score & { tabId: number }) | PendingScore | Failure,
+  ];
 }
 export interface ToPage {
   authorize: [Running & { score: boolean }, Mode];
@@ -39,20 +44,29 @@ export interface ToPage {
   'query-points': [ScoreQuery & { scope: string }, Score | PendingScore | Failure];
 }
 export type Command<K extends keyof ToBackground = keyof ToBackground> = {
-  [P in K]: { kind: P; pageHash?: string } & (ToBackground[P][0] extends undefined ? unknown : ToBackground[P][0])
+  [P in K]: { kind: P; pageHash?: string } & (ToBackground[P][0] extends undefined
+    ? unknown
+    : ToBackground[P][0]);
 }[K];
 export type PageMessage = {
-  [P in keyof ToPage]: { kind: P } & (ToPage[P][0] extends undefined ? unknown : ToPage[P][0])
+  [P in keyof ToPage]: { kind: P } & (ToPage[P][0] extends undefined ? unknown : ToPage[P][0]);
 }[keyof ToPage];
 export type Reply<K extends keyof ToBackground> = ToBackground[K][1] | false;
 export type RequestBackground = <K extends keyof ToBackground>(
-  kind: K, ...args: ToBackground[K][0] extends undefined ? [] : [ToBackground[K][0]]
+  kind: K,
+  ...args: ToBackground[K][0] extends undefined ? [] : [ToBackground[K][0]]
 ) => Promise<Reply<K>>;
 
-export type Sender = { tab: {id:number;windowId:number}; documentId:string;url:string };
-export type ListMessage = Command<'start'|'checkpoint'|'open'|'end'|'connect'|'status'|'history'|'clear-history'>;
+export type Sender = { tab: { id: number; windowId: number }; documentId: string; url: string };
+export type ListMessage = Command<
+  'start' | 'checkpoint' | 'open' | 'end' | 'connect' | 'status' | 'history' | 'clear-history'
+>;
 
-export function sendToPage<K extends keyof ToPage>(api:typeof chrome, tabId:number,
-  msg:Extract<PageMessage,{kind:K}> & {kind:K}, target:{documentId:string}|{frameId:0}):Promise<ToPage[K][1]> {
-  return api.tabs.sendMessage(tabId,msg,target);
+export function sendToPage<K extends keyof ToPage>(
+  api: typeof chrome,
+  tabId: number,
+  msg: Extract<PageMessage, { kind: K }> & { kind: K },
+  target: { documentId: string } | { frameId: 0 }
+): Promise<ToPage[K][1]> {
+  return api.tabs.sendMessage(tabId, msg, target);
 }

@@ -1,18 +1,22 @@
-import type { Storage } from '@/background/storage';
-import type { Session } from '@/background/session';
-import type { Command, Sender } from '@/protocol';
-import type { ListMessage } from '@/protocol';
-import type { Child, Job } from '@/types/storage';
 import type { Progress } from '@/background/progress';
-import { maxPending } from '@/task/state';
+import type { Session } from '@/background/session';
+import type { Storage } from '@/background/storage';
 import { platform } from '@/platform';
+import type { Command, ListMessage, Sender } from '@/protocol';
+import { maxPending } from '@/task/state';
+import type { Child, Job } from '@/types/storage';
 
-export function createListCommand(api:typeof chrome, storage:Storage, session:Session, progress:Progress) {
+export function createListCommand(
+  api: typeof chrome,
+  storage: Storage,
+  session: Session,
+  progress: Progress
+) {
   const { isList, detailId } = platform;
   const { jobKey, childKey, get, put } = storage;
   const { children, stop, settle, gate } = session;
 
-  async function start(msg:Command<'start'>, sender:Sender) {
+  async function start(msg: Command<'start'>, sender: Sender) {
     const { id, windowId } = sender.tab;
     const client = await progress.client(sender);
     if (!client || !msg.state) return false;
@@ -36,7 +40,12 @@ export function createListCommand(api:typeof chrome, storage:Storage, session:Se
     return true;
   }
 
-  async function openArticle(msg:Command<'open'>, { id, windowId }:Sender['tab'], job:Job, owned:[string,Child][]) {
+  async function openArticle(
+    msg: Command<'open'>,
+    { id, windowId }: Sender['tab'],
+    job: Job,
+    owned: [string, Child][]
+  ) {
     const url = new URL(msg.url),
       article = detailId(url);
     if (!article || owned.length >= maxPending(job.goal) || owned.some(([, rec]) => rec.article === article))
@@ -44,7 +53,7 @@ export function createListCommand(api:typeof chrome, storage:Storage, session:Se
     if ((await gate(id, job)) !== 'running') return false;
     const rollback = await progress.reserve(job, article);
     if (!rollback) return false;
-    let tab;
+    let tab: chrome.tabs.Tab;
     try {
       tab = await api.tabs.create({ windowId, active: false, url: url.href });
     } catch {
@@ -52,7 +61,7 @@ export function createListCommand(api:typeof chrome, storage:Storage, session:Se
       await rollback();
       return false;
     }
-    if(tab.id === undefined) return null;
+    if (tab.id === undefined) return null;
     const rec = {
       owner: id,
       run: job.run,
@@ -69,7 +78,7 @@ export function createListCommand(api:typeof chrome, storage:Storage, session:Se
     return true;
   }
 
-  async function listCommand(msg:ListMessage, sender:Sender) {
+  async function listCommand(msg: ListMessage, sender: Sender) {
     const { id } = sender.tab;
     const job = await get(jobKey(id));
     if (msg.kind === 'end') {
@@ -89,16 +98,27 @@ export function createListCommand(api:typeof chrome, storage:Storage, session:Se
     if (msg.kind === 'start') {
       if (!job) return start(msg, sender);
       // 首次注册的回复丢失时允许同一文档确认原任务，不能覆盖已派发的记录。
-      return job.run === msg.run && job.document === sender.documentId &&
-        job.route === await platform.fingerprint(sender.url);
+      return (
+        job.run === msg.run &&
+        job.document === sender.documentId &&
+        job.route === (await platform.fingerprint(sender.url))
+      );
     }
     if (!job || job.run !== msg.run || job.document !== sender.documentId) return false;
     if (msg.kind === 'checkpoint') return progress.checkpoint(id, job, sender.url, msg.state);
-    if (job.route !== await platform.fingerprint(sender.url)) return false;
+    if (job.route !== (await platform.fingerprint(sender.url))) return false;
     const owned = await children(id);
     if (msg.kind === 'status') {
-      const stats = { pending: owned.length, confirmed: job.confirmed, missed: job.missed, records: job.records };
-      if (!msg.uncertain && (msg.known === undefined || msg.known === owned.length + job.confirmed + job.missed))
+      const stats = {
+        pending: owned.length,
+        confirmed: job.confirmed,
+        missed: job.missed,
+        records: job.records,
+      };
+      if (
+        !msg.uncertain &&
+        (msg.known === undefined || msg.known === owned.length + job.confirmed + job.missed)
+      )
         return stats;
       const state = await storage.active(job);
       if (!state || state.route !== job.route) return false;
