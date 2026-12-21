@@ -1,7 +1,7 @@
 'use strict';
 
-globalThis.LawCheck.detail = (() => {
-  const { text, shown, spinning, disabled, request } = globalThis.LawCheck.runtime;
+globalThis.UniLaw.detail = (() => {
+  const { text, shown, spinning, disabled, request } = globalThis.UniLaw.runtime;
   let detail = null;
   const button = '.review-content-bottom-item';
   const active = b => Boolean(b?.classList.contains('review-content-bottom-item-active'));
@@ -95,7 +95,7 @@ globalThis.LawCheck.detail = (() => {
       if (result === 'paused') d.closing = false;
       else if (result !== true) release(d);
     } catch (error) {
-      console.warn('[law-check]', error.message);
+      console.warn('[UniLaw]', error.message);
       release(d);
     } finally {
       d.checking = false;

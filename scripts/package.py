@@ -7,10 +7,11 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 ROOT = Path(__file__).resolve().parents[1]
+PACKAGE_NAME = "uni-law"
 
 
 def runtime_files(manifest):
-    files = {"manifest.json", "icons/icon.svg", "icons/LUCIDE-LICENSE.txt"}
+    files = {"manifest.json", "LICENSE", "icons/icon.svg", "icons/LUCIDE-LICENSE.txt"}
     files.update(manifest["icons"].values())
     files.update(manifest["action"]["default_icon"].values())
     for entry in manifest["content_scripts"]:
@@ -23,7 +24,7 @@ def runtime_files(manifest):
 
 def main():
     manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
-    dest = ROOT / "dist" / ("law-check-" + manifest["version"] + ".zip")
+    dest = ROOT / "dist" / f"{PACKAGE_NAME}-{manifest['version']}.zip"
     dest.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=dest.parent) as directory:
         tmp = Path(directory) / dest.name
@@ -32,7 +33,7 @@ def main():
                 source = ROOT / name
                 if not source.is_file() or source.resolve().relative_to(ROOT).as_posix() != name:
                     raise ValueError(f"无效的扩展文件 {name}")
-                info = ZipInfo("law-check/" + name)
+                info = ZipInfo(f"{PACKAGE_NAME}/{name}")
                 info.external_attr = 0o100644 << 16
                 archive.writestr(info, source.read_bytes(), compress_type=ZIP_DEFLATED)
         with ZipFile(tmp) as archive:

@@ -1,6 +1,6 @@
 'use strict';
 
-globalThis.LawCheck.goals = (() => {
+globalThis.UniLaw.goals = (() => {
   // 按北京时间确定任务日期。积分计算不依赖页面结构或浏览器接口。
   const today = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   const equalRange = (a, b) => a && b && a.start === b.start && a.end === b.end;

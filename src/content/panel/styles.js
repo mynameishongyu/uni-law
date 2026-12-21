@@ -1,7 +1,7 @@
 'use strict';
 
 // 样式只在面板的 Shadow DOM 内生效。
-globalThis.LawCheck.panelStyles = /* css */ `
+globalThis.UniLaw.panelStyles = /* css */ `
 :host { color-scheme:light; }
 *, *::before, *::after { box-sizing:border-box; }
 [hidden] { display:none !important; }
@@ -41,7 +41,9 @@ header { display:flex; align-items:center; gap:5px; padding:11px 11px 9px var(--
 [data-tone=warn] #state { color:#ffda95; background:#f6ab351f; }
 header button { color:#d9eaf0; min-width:32px; }
 header button:hover { background:#ffffff18; color:#fff; }
-#toggle { margin-left:auto; }
+#history { margin-left:auto; padding:0 7px; font-size:12px; }
+.folded #history { display:none; }
+.folded #toggle { margin-left:auto; }
 #toggle svg { width:18px; height:18px; }
 #hero { padding:4px var(--pad) 18px; display:grid; gap:9px; }
 .metric { display:flex; align-items:baseline; justify-content:space-between; gap:8px; flex-wrap:wrap; }
@@ -139,6 +141,39 @@ a { color:#006b61; text-underline-offset:3px; font-weight:550; }
 .actions button:enabled:active { transform:translateY(1px); }
 .actions svg { width:15px; height:15px; }
 [data-icon=Play] svg, [data-icon=Pause] svg, [data-icon=Square] svg { fill:currentColor; stroke-width:1.2; width:14px; height:14px; }
+
+/* 历史记录与二次确认 */
+dialog {
+  --ink:#132d40; --sub:#53697a;
+  font:13px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
+  box-sizing:border-box; width:min(402px,92vw); max-width:92vw;
+  max-height:85dvh; padding:20px; border:0; border-radius:18px;
+  color:var(--ink); background:#fff; box-shadow:0 18px 62px #071e3440;
+  overscroll-behavior:contain; overflow-wrap:anywhere;
+}
+dialog::backdrop { background:#0a20364d; }
+dialog h2 { font-size:17px; margin:0; font-weight:650; }
+dialog p { margin:10px 0 0; color:var(--sub); }
+dialog button { padding:0 8px; }
+dialog button:hover { background:#f0f5f7; }
+#historyDialog[open] { display:flex; flex-direction:column; }
+#back { margin-left:auto; width:32px; }
+#clearHistory { margin-left:auto; color:#ad352f; }
+#clearHistory:not([hidden]) + #back { margin-left:0; }
+#historyScope { font-size:12px; margin:3px 0 10px; }
+#historyNotice { text-align:center; padding:24px 0; }
+#records { list-style:none; margin:0; padding:0; overflow:auto; overscroll-behavior:contain; }
+#records li { padding:13px 2px; border-top:1px solid #e0e9ef; }
+#records time { font-size:12px; color:var(--sub); font-variant-numeric:tabular-nums; }
+#records strong { color:#00786d; }
+#records .interrupted { color:#995407; }
+#records p { margin:4px 0 0; font-size:12px; }
+#records .info { color:var(--ink); font-size:13px; font-weight:550; }
+#clearDialog { width:min(356px,92vw); }
+#clearDialog .row { margin-top:20px; }
+#clearDialog button { flex:1; min-height:39px; border:1px solid #d3dfe5; }
+#confirmClear { color:#fff; background:#ba352d; border-color:#ba352d; }
+#confirmClear:hover { background:#9e2822; }
 
 /* 动效、窗口尺寸与高对比度模式 */
 @media (prefers-reduced-motion:no-preference) {

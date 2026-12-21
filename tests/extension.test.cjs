@@ -3,7 +3,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
-const { manifest, read, content, worker } = require('./support.cjs');
+const { manifest, appBase: base, read, content, worker } = require('./support.cjs');
 
 test('清单中的脚本、图标与后台入口可独立加载', () => {
   assert.deepEqual(manifest.permissions, ['storage']);
@@ -11,11 +11,15 @@ test('清单中的脚本、图标与后台入口可独立加载', () => {
   assert.equal(bridge.world, 'MAIN');
   assert.equal(bridge.run_at, 'document_start');
   assert.deepEqual(bridge.matches, isolated.matches);
+  assert.deepEqual(bridge.matches, [base + '*']);
   assert.notEqual(isolated.world, 'MAIN');
   const ctx = vm.createContext({ document: { addEventListener() {} } });
   for (const file of bridge.js) vm.runInContext(read(file), ctx);
-  assert.equal(ctx.LawCheck, undefined);
-  for (const file of new Set([...Object.values(manifest.icons), ...Object.values(manifest.action.default_icon)])) {
+  assert.equal(ctx.UniLaw, undefined);
+  for (const file of new Set([
+    ...Object.values(manifest.icons),
+    ...Object.values(manifest.action.default_icon),
+  ])) {
     assert.ok(read(file).length);
   }
   const { events, app } = content();
@@ -27,7 +31,6 @@ test('清单中的脚本、图标与后台入口可独立加载', () => {
 
 test('只接受同站点、单一文章编号的详情地址', () => {
   const { platform } = content().app;
-  const base = manifest.content_scripts[0].matches[0].replace('*', '');
   const url = new URL(base + platform.DETAIL + 'index?articleId=a');
   assert.equal(platform.detailId(url), 'a');
   assert.equal(platform.detailId(new URL(url.href + '&articleId=b')), '');
@@ -78,7 +81,6 @@ test('后台拒绝外部消息和非顶层页面的任务请求', async () => {
 test('标签被接管后停止自动关闭，同一记录只结算一次', async () => {
   const { app, tabs, listeners, send } = worker();
   const { platform, session } = app;
-  const base = manifest.content_scripts[0].matches[0].replace('*', '');
   const sender = {
     frameId: 0,
     id: 'test',
@@ -90,7 +92,8 @@ test('标签被接管后停止自动关闭，同一记录只结算一次', async
   tabs.sendMessage = async () => 'running';
   tabs.create = async opts => ({ ...opts, id: 2 });
   const msg = { run: 'test', goal: false };
-  assert.equal(await send({ ...msg, kind: 'start' }, sender), true);
+  assert.ok(await send({ kind: 'connect', account: 'sample' }, sender));
+  assert.equal(await send({ ...msg, kind: 'start', state: { signature: 'test', visited: [] } }, sender), true);
   assert.equal(await send({ ...msg, kind: 'open', url, title: '文章', page: '35' }, sender), true);
   listeners.active({ tabId: 2 });
   listeners.removed(2);

@@ -3,10 +3,10 @@
   'use strict';
   const list = '#/publicityPage/more/';
   const detail = '#/publicity/operationsManagement/review/index?';
-  const attr = 'data-law-check-destination';
+  const attr = 'data-uni-law-destination';
   let busy = false;
 
-  document.addEventListener('law-check:resolve', event => {
+  document.addEventListener('uni-law:resolve', event => {
     const h = event.target, route = location.href;
     if (busy || !location.hash.startsWith(list) || !(h instanceof HTMLElement) ||
         !h.matches('.publicity-more-right-cart-list-header')) return;
@@ -21,10 +21,10 @@
       document.removeEventListener('click', intercept, true);
       window.removeEventListener('click', userClick, true);
       window.removeEventListener('pagehide', finish);
-      h.removeEventListener('law-check:cancel', finish);
+      h.removeEventListener('uni-law:cancel', finish);
       busy = false;
       if (count === 1 && result && route === location.href) h.setAttribute(attr, result);
-      h.dispatchEvent(new Event('law-check:resolved'));
+      h.dispatchEvent(new Event('uni-law:resolved'));
     }
     function target(raw) {
       try {
@@ -62,7 +62,7 @@
       document.addEventListener('click', intercept, true);
       window.addEventListener('click', userClick, true);
       window.addEventListener('pagehide', finish);
-      h.addEventListener('law-check:cancel', finish);
+      h.addEventListener('uni-law:cancel', finish);
       timer = setTimeout(finish, 800);
       clicking = true;
       (h.querySelector('span') || h).click();

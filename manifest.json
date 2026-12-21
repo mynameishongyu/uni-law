@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "法治平台 · 自动验收",
-  "version": "1.0.0",
-  "description": "支持按栏目验收和按目标分数停止。仅管理任务创建的后台详情页，手动接管的页面不会自动关闭。",
+  "name": "UniLaw · 法治学习助手",
+  "short_name": "UniLaw",
+  "version": "1.0.1",
+  "description": "按栏目验收，达到目标分数后自动停止。支持保存进度、中断恢复和查看本地任务历史。手动接管的详情页不会自动关闭。",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -41,9 +42,11 @@
         "src/content/pages/detail.js",
         "src/content/pages/points.js",
         "src/content/task/navigation.js",
+        "src/content/task/recovery.js",
         "src/content/task/runner.js",
         "src/content/panel/styles.js",
         "src/content/panel/template.js",
+        "src/content/panel/history.js",
         "src/content/panel/panel.js",
         "src/content/main.js"
       ],
