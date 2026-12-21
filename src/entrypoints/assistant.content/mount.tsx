@@ -29,9 +29,14 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
 
   let revision = 0;
   let settings = defaults;
+  let lastView = '';
   return {
     draw(snapshot: Snapshot, state: TaskState, connection: Connection) {
       const view = panelView(snapshot, state, connection);
+      // 只比较面板展示数据，不缓存页面节点或用户输入。
+      const key = JSON.stringify([revision, view, connection.ready, connection.temporary]);
+      if (lastView === key) return;
+      lastView = key;
       host.style.display = 'block';
       root.render(
         <HistoryDialog key={revision} container={overlays} request={actions.historyRequest}>

@@ -31,17 +31,28 @@ export function createDetailCommand(api, storage, session) {
       await settle(id, '页面已切换或被接管');
       return false;
     }
-    if (msg.kind === 'claim' && !rec.document) {
-      await put(key, { ...rec, document: sender.documentId });
-      return true;
-    }
-    if (rec.document !== sender.documentId) return false;
     if (msg.kind === 'release') {
       await settle(id, '已转为手动管理');
       return true;
     }
     const job = await get(jobKey(rec.owner));
-    const mode = job?.run === rec.run ? await gate(rec.owner, job) : 'stopped';
+    if (!job || job.run !== rec.run) {
+      await settle(id, '原列表已离开');
+      return false;
+    }
+    if (job.scope.startsWith('account:')) {
+      if (!msg.account) return msg.kind === 'claim' ? 'waiting' : 'paused';
+      if ('account:' + await platform.fingerprint(msg.account) !== job.scope) {
+        await settle(id, '详情页账号不一致，已转为手动管理');
+        return false;
+      }
+    }
+    if (msg.kind === 'claim' && !rec.document) {
+      await put(key, { ...rec, document: sender.documentId });
+      return true;
+    }
+    if (rec.document !== sender.documentId) return false;
+    const mode = await gate(rec.owner, job);
     if (mode === 'stopped') {
       await settle(id, '原列表已离开');
       return false;

@@ -318,9 +318,10 @@ test('后台休眠后重新加载脚本，原详情页仍能认领并且只结�
   tabs.remove.mockImplementation(async id => { closed.push(id); });
 
   expect((await send(request('status'), sender)).pending).toBe(1);
-  expect(await send({ kind: 'claim' }, detail)).toBe(true);
-  expect(await send({ kind: 'check' }, detail)).toBe('running');
-  expect(await send({ kind: 'close' }, detail)).toBe(true);
+  const account = connect.account;
+  expect(await send({ kind: 'claim', account }, detail)).toBe(true);
+  expect(await send({ kind: 'check', account }, detail)).toBe('running');
+  expect(await send({ kind: 'close', account }, detail)).toBe(true);
   listeners.removed(21);
   const stats = await send(request('status'), sender);
   expect(closed).toStrictEqual([21]);

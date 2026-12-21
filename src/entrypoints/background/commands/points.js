@@ -24,6 +24,7 @@ export function createScoreTabs(api, storage, session) {
     if (
       !isList(new URL(sender.url)) ||
       !job?.goal ||
+      job.route !== await platform.fingerprint(sender.url) ||
       job.run !== msg.run ||
       job.document !== sender.documentId ||
       (await gate(id, job, true)) !== 'running'

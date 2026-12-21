@@ -3,7 +3,7 @@ import { platform } from '../../../utils/platform.ts';
 /** @param {typeof chrome} api */
 export function createListCommand(api, storage, session, progress) {
   const { isList, detailId, maxPending } = platform;
-  const { jobKey, childKey, get, put, entries } = storage;
+  const { jobKey, childKey, get, put } = storage;
   const { children, stop, settle, gate } = session;
 
   async function start(msg, sender) {
@@ -11,15 +11,6 @@ export function createListCommand(api, storage, session, progress) {
     const client = await progress.client(sender);
     if (!client || !msg.state) return false;
     const route = await platform.fingerprint(sender.url);
-    for (const [otherKey, other] of await entries('job:')) {
-      if (client.scope === other.scope && other.route === route)
-        return { error: '此列表在其他标签页有任务，请回到原标签页。' };
-      if (!msg.goal || !other.goal || other.windowId !== windowId) continue;
-      const owner = Number(otherKey.slice(4));
-      if ((await gate(owner, other)) !== 'stopped') return { error: '此窗口已有分数任务，请先结束原任务。' };
-      await progress.end(other, '已停止', '原列表任务已离开。');
-      await stop(owner);
-    }
     const next = {
       scope: client.scope,
       route,
@@ -31,8 +22,10 @@ export function createListCommand(api, storage, session, progress) {
       missed: 0,
       records: [],
     };
+    const error = await progress.destination(id, next, route);
+    if (error) return { error };
     if ((await gate(id, next)) !== 'running') return false;
-    await progress.save(next, msg.state, true);
+    if (!(await progress.save(next, msg.state, true))) return false;
     await put(jobKey(id), next);
     return true;
   }
@@ -71,8 +64,7 @@ export function createListCommand(api, storage, session, progress) {
 
   async function listCommand(msg, sender) {
     const { id } = sender.tab;
-    const key = jobKey(id);
-    const job = await get(key);
+    const job = await get(jobKey(id));
     if (msg.kind === 'end') {
       if (job?.document === sender.documentId && job.run === msg.run) {
         try {
@@ -89,19 +81,12 @@ export function createListCommand(api, storage, session, progress) {
     if (typeof msg.run !== 'string' || !msg.run) return false;
     if (msg.kind === 'start') return job ? false : start(msg, sender);
     if (!job || job.run !== msg.run || job.document !== sender.documentId) return false;
-    if (msg.kind === 'checkpoint') {
-      const route = await platform.fingerprint(sender.url);
-      if (job.route !== route) {
-        job.route = route;
-        await put(key, job);
-      }
-      return progress.save(job, msg.state);
-    }
+    if (msg.kind === 'checkpoint') return progress.checkpoint(id, job, sender.url, msg.state);
     const owned = await children(id);
     if (msg.kind === 'status') {
       return { pending: owned.length, confirmed: job.confirmed, missed: job.missed, records: job.records };
     }
-    if (msg.kind !== 'open') return false;
+    if (msg.kind !== 'open' || job.route !== await platform.fingerprint(sender.url)) return false;
     return openArticle(msg, sender.tab, job, owned);
   }
 

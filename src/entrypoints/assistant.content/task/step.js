@@ -64,7 +64,7 @@ export function createStep(services, { nav, pause, stop, finish, scheduleNext, r
     if (incomplete(t, live) || changedColumn(t, live) || !samePage(t, live) || live.list[t.cursor] !== h)
       return;
     if (!url) {
-      pause(t, '无法安全取得「' + title + '」的详情地址。');
+      pause(t, '无法安全取得「' + title + '」的详情地址。', '无法安全取得当前条目的详情地址。');
       return;
     }
     const id = detailId(new URL(url));
@@ -76,7 +76,7 @@ export function createStep(services, { nav, pause, stop, finish, scheduleNext, r
     if (!t.seen.has(id)) {
       const ok = await request('open', { run: t.run, page: t.page, column: t.place?.label, url, title });
       if (!ok) {
-        if (current()) pause(t, '未能在后台打开「' + title + '」，请检查扩展和详情页。');
+        if (current()) pause(t, '未能在后台打开「' + title + '」，请检查扩展和详情页。', '未能在后台打开当前条目。');
         return;
       }
       if (!owns(t)) return;
@@ -172,11 +172,12 @@ export function createStep(services, { nav, pause, stop, finish, scheduleNext, r
     if (stats.pending) {
       t.hint = '等待后台返回核对结果';
       if (t.cursor < t.size) scheduleNext(t, current);
-      return;
+      // 等待回执没有操作页面，绘制时复用本轮查完后台状态后的快照。
+      return s;
     }
     if (document.hidden && !t.goal && !t.multi) {
       t.hint = '请回到列表页，继续核对和翻页';
-      return;
+      return s;
     }
     advance(t, s, now);
   }

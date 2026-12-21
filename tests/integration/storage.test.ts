@@ -73,7 +73,7 @@ test('迁移提交后清理旧键失败，重启不会重新导入已停止的�
   expect(await next.local.get(null)).toStrictEqual({ unrelated: 'keep' });
 });
 
-test('历史写入失败时回滚暂停进度，但主动停止后不能恢复原任务', async () => {
+test('历史写入失败时仍保存暂停进度，主动停止后不能恢复原任务', async () => {
   const env = worker();
   env.tabs.sendMessage.mockResolvedValue('running');
   await env.send(connect, sender);
@@ -81,9 +81,10 @@ test('历史写入失败时回滚暂停进度，但主动停止后不能恢复�
   expect(await env.send({ kind: 'start', state, run }, sender)).toBe(true);
   env.db.history.hook('creating', () => { throw new Error('模拟归档失败'); });
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  expect(await env.send({ kind: 'checkpoint', run, state: { ...state, mode: 'paused' } }, sender)).toBe(false);
+  expect(await env.send({ kind: 'checkpoint', run, state: { ...state, mode: 'paused' } }, sender))
+    .toEqual({ historyFailed: true });
   const [task] = await env.db.progress.toArray();
-  expect(task.state.mode).toBe('running');
+  expect(task.state.mode).toBe('paused');
   expect(await env.db.history.count()).toBe(0);
   expect(await env.send({ kind: 'end', run }, sender)).toBe(false);
   expect(await env.db.progress.count()).toBe(0);

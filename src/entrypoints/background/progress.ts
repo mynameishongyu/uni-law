@@ -1,4 +1,4 @@
-import type { Job, SavedProgress } from '../../types/storage.ts';
+import type { CheckpointResult, Job, ProgressSnapshot, SavedProgress } from '../../types/storage.ts';
 import type { Storage } from './storage.ts';
 import type { Session } from './session.ts';
 import { platform } from '../../utils/platform.ts';
@@ -9,23 +9,66 @@ export function createProgress(storage: Storage, session: Session) {
   const { children, stop } = session;
   const { store, get, put, entries, jobKey, clientKey, historyKey, active, write, findProgress, readHistory, clearHistory } = storage;
 
+  // 启动、恢复和自动换栏在同一写队列里检查占用，不能只在首次启动时检查。
+  async function conflict(id: number, scope: string, route: string, windowId: number, goal: boolean) {
+    for (const [key, other] of await entries('job:')) {
+      if (key === jobKey(id)) continue;
+      const sameList = other.scope === scope && other.route === route;
+      if (!sameList && !(goal && other.goal && other.windowId === windowId)) continue;
+      const owner = Number(key.slice('job:'.length));
+      if (await session.leftList(owner, other)) {
+        await interrupted(owner);
+        await stop(owner);
+        continue;
+      }
+      return sameList
+        ? '此列表在其他标签页有任务，请回到原标签页。'
+        : '此窗口已有分数任务，请先结束原任务。';
+    }
+  }
+
+  async function destination(id: number, job: Job, route: string) {
+    const blocked = await conflict(id, job.scope, route, job.windowId, job.goal);
+    if (blocked) return blocked;
+    const saved = await findProgress(job.scope, route);
+    if (saved && saved.run !== job.run) return '此列表有未结束的进度，请先在原列表恢复或停止任务。';
+  }
+
   // 不落盘页面链接、姓名、文章标题、DOM 或积分页文档 ID。
-  async function save(job: Job, data: Omit<SavedProgress, 'schema' | 'run' | 'route' | 'seen' | 'confirmed' | 'missed'>, initial = false) {
+  async function save(job: Job, data: ProgressSnapshot, initial = false) {
     const previous = initial ? null : await active(job);
-    if (!initial && !previous) return false;
+    if ((!initial || data.restoring) && !previous) return false;
     const next = {
       ...data,
       run: job.run,
       route: job.route,
-      signature: data.restoring ? previous.signature : await fingerprint(data.signature),
+      signature: data.restoring && previous ? previous.signature : await fingerprint(data.signature),
       seen: previous?.seen || [],
       schema: 1,
       confirmed: job.confirmed,
       missed: job.missed,
     };
     const paused = next.mode === 'paused' && previous?.mode !== 'paused';
-    await write(job, next, paused ? historyRow(job, next, '已暂停', next.reason) : undefined);
-    return true;
+    const result = await write(job, next, paused ? historyRow(job, next, '已暂停', next.reason) : undefined);
+    return result ?? true;
+  }
+
+  async function checkpoint(id: number, job: Job, url: string, state: ProgressSnapshot): Promise<CheckpointResult> {
+    const route = await fingerprint(url);
+    if (job.route === route) return save(job, state);
+    const blocked = await destination(id, job, route);
+    if (blocked) {
+      // 发生冲突时保存上一栏目的游标，目标列表中的另一份进度保持不变。
+      const previous = await active(job);
+      if (!previous) return false;
+      const row = previous.mode === 'paused' ? undefined : historyRow(job, previous, '已暂停', blocked);
+      await write(job, { ...previous, mode: 'paused', reason: blocked }, row);
+      return { blocked };
+    }
+    const moved = { ...job, route };
+    const result = await save(moved, state);
+    if (result) await put(jobKey(id), moved);
+    return result;
   }
 
   // 先记文章编号，再创建标签页。即使原文档在回执前消失，恢复后也不会再派发这一篇。
@@ -103,26 +146,22 @@ export function createProgress(storage: Storage, session: Session) {
     // 用户资料可能晚于列表加载，不能把已有账号任务降为临时任务。
     if (!msg.account && old?.scope?.startsWith('account:'))
       return { blocked: '正在等待原任务的账号信息，请确认已登录。' };
-    const otherJobs = (await entries('job:'))
-      .filter(([key]) => key !== jobKey(id))
-      .map(([, value]) => value);
     const previous = old?.scope === scope ? await active(old) : null;
     const warm = previous?.route === route;
     if (old && !warm) {
-      if (old.scope === scope) await end(old, '已停止', '列表地址已改变，已停止原任务。');
+      // 重新连接到不同的列表不是主动停止，保留原列表的进度。
+      await interrupted(id);
       await stop(id);
     }
     if (msg.account && (await get(clientKey(id)))?.scope.startsWith('tab:')) await disconnect(id);
     await put(clientKey(id), { scope, document: sender.documentId });
     const offline = { temporary: !msg.account };
-    if (otherJobs.some(job => job.scope === scope && job.route === route))
-      return { ...offline, blocked: '此列表在其他标签页有任务，请回到原标签页。' };
     const saved = warm ? previous : await findProgress(scope, route);
+    const blocked = await conflict(id, scope, route, windowId, !!saved?.goal);
+    if (blocked) return { ...offline, blocked };
     if (!saved) return offline;
     if (saved.schema !== 1 || !Array.isArray(saved.seen) || !Array.isArray(saved.visited))
       return { ...offline, blocked: '任务进度格式异常，无法安全恢复。' };
-    if (saved.goal && otherJobs.some(job => job.goal && job.windowId === windowId))
-      return { ...offline, blocked: '此窗口已有分数任务，请先结束原任务。' };
     const pending = warm ? (await children(id)).length : 0;
     const confirmed = warm ? old.confirmed : saved.confirmed;
     const missed = saved.seen.length - confirmed - pending;
@@ -148,5 +187,5 @@ export function createProgress(storage: Storage, session: Session) {
     return { ...offline, saved, stats: { pending, confirmed, missed, records: job.records } };
   }
 
-  return { save, reserve, end, interrupted, connect, client, history, disconnect };
+  return { save, checkpoint, reserve, end, interrupted, connect, client, history, disconnect, destination };
 }

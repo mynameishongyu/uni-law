@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>UniLaw 离线栏目</title>
+<body>
+<div id="app" data-user-id="offline-user">
+  <aside class="publicity-more-left-cart">
+    <section class="publicity-more-left-cart-column">
+      <h3 class="publicity-more-left-cart-column-title">模拟分组</h3>
+      <button class="publicity-more-left-cart-column-list-item">栏目甲</button>
+      <button class="publicity-more-left-cart-column-list-item">栏目乙</button>
+    </section>
+  </aside>
+  <h2 class="ant-breadcrumb">
+    <span class="ant-breadcrumb-link">模拟分组</span>
+    <span class="ant-breadcrumb-link" id="column"></span>
+  </h2>
+  <main></main>
+</div>
+<script>
+  const columns = document.querySelectorAll('aside button');
+  function show() {
+    const active = location.hash.endsWith('=B') ? 1 : 0;
+    columns.forEach((button, i) => button.classList.toggle('choosed', i === active));
+    document.getElementById('column').textContent = columns[active].textContent;
+    document.querySelector('main').innerHTML = `
+      <div class="publicity-more-right-cart-list-header">
+        <a href="#/publicity/operationsManagement/review/index?articleId=item-${active}">文章 ${active}</a>
+        ${active ? '' : '<i>已读</i>'}
+      </div>`;
+  }
+  columns.forEach((button, i) => {
+    button.onclick = () => { location.hash = '#/publicityPage/more/index?columnTwo=' + (i ? 'B' : 'A'); };
+  });
+  window.addEventListener('hashchange', show);
+  show();
+</script>
+</body>
+</html>

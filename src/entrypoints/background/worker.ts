@@ -4,6 +4,7 @@ import { createProgress } from './progress.ts';
 import { createListCommand } from './commands/list.js';
 import { createDetailCommand } from './commands/detail.js';
 import { createScoreTabs } from './commands/points.js';
+import { platform } from '../../utils/platform.ts';
 
 // 在启动事件中同步注册所有监听器，唤醒时从会话存储取得原任务。
 export function startWorker(api: typeof chrome, storage = createStorage(api)) {
@@ -26,7 +27,11 @@ export function startWorker(api: typeof chrome, storage = createStorage(api)) {
   api.tabs.onUpdated.addListener((id, change) => {
     if (change.pinned || change.audible) void takeover(id);
     if (change.discarded) void ordered(() => progress.interrupted(id));
-    if (change.status === 'loading') void ordered(() => store.remove(pointsKey(id)));
+    if (change.status === 'loading') void ordered(async () => {
+      await store.remove(pointsKey(id));
+      const job = await get(jobKey(id));
+      if (job && !job.navigating) await storage.put(jobKey(id), { ...job, navigating: true });
+    });
   });
   api.tabs.onRemoved.addListener(id => {
     void ordered(async () => {
@@ -40,10 +45,19 @@ export function startWorker(api: typeof chrome, storage = createStorage(api)) {
     });
   });
 
-  async function handle(msg: { kind: string }, sender: chrome.runtime.MessageSender) {
+  async function handle(msg: { kind: string; pageHash?: string }, sender: chrome.runtime.MessageSender) {
     if (!sender.tab || sender.frameId !== 0 || sender.id !== api.runtime.id || !sender.documentId)
       return false;
     if (msg.kind === 'connect' && sender.documentLifecycle && sender.documentLifecycle !== 'active') return false;
+    // 站点、路径、标签页和文档始终以浏览器为准。脚本只能补充当前页内路由。
+    if (!sender.url) return false;
+    const url = new URL(sender.url);
+    if (!platform.inApp(url)) return false;
+    if (msg.pageHash !== undefined) {
+      if (typeof msg.pageHash !== 'string' || (msg.pageHash && !msg.pageHash.startsWith('#'))) return false;
+      url.hash = msg.pageHash;
+      sender = { ...sender, url: url.href };
+    }
     if (['points-ready', 'points-leave'].includes(msg.kind)) return scoreSource(msg, sender);
     if (msg.kind === 'score') return readScore(msg, sender);
     if (

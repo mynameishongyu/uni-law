@@ -46,6 +46,10 @@ pnpm test:e2e
 3. 使用同一份配置重启 Chromium，重新打开列表。页面默认在第 1 页，面板仍显示「已暂停」。
 4. 点击「继续任务」，确认回到第 2 页、显示一篇未确认、没有重复打开详情页。
 
+[故障测试](../tests/e2e/restart.spec.ts)在临时浏览器中模拟进度和历史均不可写，再恢复进度表。检查错误提示、自动重试以及重启后的暂停状态。
+
+[导航测试](../tests/e2e/navigation.spec.ts)使用[模拟栏目](../tests/fixtures/columns.html)，覆盖首页进入列表、自动切栏后暂停刷新、两个任务汇合、旧标签离开和积分任务冲突解除。详情页的账号迟到、授权后换号及关闭前换号由[页面测试](../tests/integration/detail.test.ts)和[后台测试](../tests/integration/ownership.test.ts)配合验证。
+
 ## 排查浏览器测试失败
 
 运行 `pnpm exec playwright show-report` 查看最近一次的 HTML 报告。失败用例的截图、浏览器日志和 `trace.zip` 位于 `test-results/` 下。Trace 可以回放操作，查看每一步的页面状态。浏览器启动前失败时可能只有日志。

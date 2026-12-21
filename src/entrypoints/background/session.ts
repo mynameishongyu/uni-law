@@ -19,6 +19,23 @@ export function createSession(api: typeof chrome, storage: Storage) {
     const keys = (await children(owner)).map(([key]) => key);
     await store.remove([jobKey(owner), ...keys]);
   }
+  // 只有观察到新导航并确认已经加载完成，才允许释放仍未重连的原文档。
+  // 刷新中和被回收的标签页都可能暂时收不到消息。
+  async function leftList(id: number, job: Job) {
+    if (!job.navigating) return false;
+    const ready = async () => {
+      const tab = await api.tabs.get(id);
+      return tab?.status === 'complete' && !tab.discarded;
+    };
+    if (!(await ready())) return false;
+    try {
+      const present = await api.tabs.sendMessage(id, { kind: 'list-presence' }, { frameId: 0 });
+      return present === false;
+    } catch (error) {
+      // 空白页和站外页面不会加载内容脚本。其他通信错误保守地保留占用。
+      return /Receiving end does not exist/i.test(String(error)) && await ready();
+    }
+  }
   async function settle(id: number, reason: string) {
     const key = childKey(id),
       rec = await get(key);
@@ -58,7 +75,7 @@ export function createSession(api: typeof chrome, storage: Storage) {
     }
   }
 
-  return { ordered, afterWrites, children, stop, settle, gate };
+  return { ordered, afterWrites, children, stop, settle, gate, leftList };
 }
 
 export type Session = ReturnType<typeof createSession>;

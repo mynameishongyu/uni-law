@@ -41,7 +41,8 @@ export function createRuntime() {
     let timer;
     try {
       return await Promise.race([
-        chrome.runtime.sendMessage({ kind, ...data }),
+        // 单页应用切栏不会更换文档，sender.url 可能仍是文档首次加载的地址。
+        chrome.runtime.sendMessage({ kind, ...data, pageHash: location.hash }),
         new Promise(resolve => {
           timer = setTimeout(() => resolve(false), kind === 'score' ? 17500 : 8000);
         }),

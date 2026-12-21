@@ -11,7 +11,8 @@ export function createRecovery(list) {
       day: t.day,
       mode: t.mode,
       interruptedAt: t.interruptedAt,
-      reason: t.mode === 'paused' ? t.hint.replace(/「[^」]+」/g, '当前条目') : '',
+      // 面板提示可能含文章标题，不能从提示文本反推落盘内容。
+      reason: t.mode === 'paused' ? t.pauseReason || '任务已暂停。' : '',
       page: t.page,
       paged: t.paged,
       signature: t.signature,
@@ -56,6 +57,7 @@ export function createRecovery(list) {
       seen: new Set(saved.seen),
       visited: new Set(saved.visited),
       mode: paused ? 'paused' : 'running',
+      pauseReason: paused ? hint : '',
       hint,
     };
   }

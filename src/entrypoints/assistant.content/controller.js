@@ -23,6 +23,7 @@ export function startContent(ctx, createPanel, services = createPageServices()) 
     connection = null;
 
   const onMessage = (msg, _sender, reply) => {
+    if (msg.kind === 'list-presence') reply(platform.isList(new URL(location.href)));
     if (msg.kind === 'query-points') {
       points
         .queryScore({ kind: msg.mode, range: msg.range, scope: msg.scope })

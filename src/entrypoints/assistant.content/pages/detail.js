@@ -14,14 +14,15 @@ export function createDetail(runtime) {
     if (!d || d.released) return;
     d.released = true;
     d.managed = false;
-    if (d.claiming || d.owned) void request('release');
+    if (d.claiming || d.waiting || d.owned) void request('release');
   }
   function enter() {
     const d = (detail = {
       url: location.href,
       managed: false,
       released: false,
-      claiming: document.hidden,
+      claiming: false,
+      waiting: false,
       owned: false,
       locked: false,
       checking: false,
@@ -30,15 +31,18 @@ export function createDetail(runtime) {
       stableAt: 0,
       activeAt: 0,
     });
-    if (d.claiming) {
-      request('claim').then(ok => {
-        d.claiming = false;
-        d.activeAt = 0;
-        d.owned = ok === true;
-        if (d.owned && !d.released && d === detail && d.url === location.href && document.hidden) d.managed = true;
-        else if (d.owned) release(d);
-      });
-    }
+    if (document.hidden) void claim(d);
+  }
+  async function claim(d) {
+    d.claiming = true;
+    d.waiting = false;
+    const ok = await request('claim', { account: runtime.account() });
+    d.claiming = false;
+    d.activeAt = 0;
+    d.waiting = ok === 'waiting';
+    d.owned = ok === true;
+    if (d.released || d !== detail || d.url !== location.href || !document.hidden) release(d);
+    else d.managed = d.owned;
   }
   function observe(d) {
     const b = control();
@@ -71,9 +75,10 @@ export function createDetail(runtime) {
     if (d.checking || !d.managed || d.closing || !document.hidden || spinning()) return;
     d.checking = true;
     try {
-      const mode = await request('check');
+      const account = runtime.account();
+      const mode = await request('check', { account });
       if (detail !== d || !d.managed || !document.hidden || d.url !== location.href) return;
-      if (mode === 'paused') {
+      if (mode === 'paused' || runtime.account() !== account) {
         d.activeAt = 0;
         return;
       }
@@ -89,7 +94,8 @@ export function createDetail(runtime) {
       }
       if (Date.now() - d.activeAt < 1500) return;
       d.closing = true;
-      const result = await request('close');
+      d.closeAccount = account;
+      const result = await request('close', { account });
       if (result === 'paused') d.closing = false;
       else if (result !== true) release(d);
     } catch (error) {
@@ -101,7 +107,9 @@ export function createDetail(runtime) {
   }
 
   function tick() {
-    if (!detail || detail.released || !(detail.claiming || detail.managed)) return;
+    if (!detail || detail.released) return;
+    if (detail.waiting && document.hidden) void claim(detail);
+    if (!(detail.claiming || detail.managed)) return;
     observe(detail);
     if (detail.managed) void checkDetail(detail);
   }
@@ -109,6 +117,7 @@ export function createDetail(runtime) {
     return Boolean(
       detail?.managed &&
       detail.closing &&
+      detail.closeAccount === runtime.account() &&
       document.hidden &&
       !spinning() &&
       detail.url === location.href &&

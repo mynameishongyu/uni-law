@@ -65,9 +65,14 @@ test('面板校验输入、保留用户选择，跳过已读文章并二次确�
   await panel.press('调整设置');
   expect(await panel.checked(includeRead)).toBe(false);
   await panel.press('历史记录');
+  await until('历史框已就绪', async () => (await panel.measure('button', '关闭历史记录')).focused);
   await panel.press('清空历史');
+  await until('确认框默认聚焦取消', async () => (await panel.measure('button', '取消')).focused);
   await panel.press('取消');
+  await until('取消后焦点回到历史框', async () => (await panel.measure('button', '关闭历史记录')).focused);
+  await panel.expectText('模拟栏目 · 第 2 页');
   await panel.press('清空历史');
+  await until('重新打开确认框后默认聚焦取消', async () => (await panel.measure('button', '取消')).focused);
   await panel.press('确认清空');
   await panel.expectText('历史记录已清空');
   await panel.press('关闭历史记录');

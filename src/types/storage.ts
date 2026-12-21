@@ -7,6 +7,7 @@ export interface StorageRecords {
     goal: boolean
     windowId: number
     document: string
+    navigating?: boolean
     confirmed: number
     missed: number
     records: string[]
@@ -36,10 +37,19 @@ export interface StorageRecords {
     goal: Goal | null
     mode: 'running' | 'paused'
     page: string
+    day: string
+    paged: boolean
+    size: number
+    cursor: number
+    includeRead: boolean
+    multi: boolean
+    selected: string
+    movingTo?: Column
+    flippingTo?: string
     reason: string
     column: string
     columnLabel?: string
-    place?: { section: string, label: string, key: string }
+    place?: Column
     restoring: boolean
     updated?: number
     interruptedAt?: number
@@ -56,7 +66,10 @@ export interface StorageRecords {
 }
 
 export type Job = StorageRecords['job:'];
+export type Column = { section: string, label: string, key: string };
 export type SavedProgress = NonNullable<StorageRecords['progress:']>;
+export type ProgressSnapshot = Omit<SavedProgress, 'schema' | 'run' | 'route' | 'seen' | 'confirmed' | 'missed'>;
+export type CheckpointResult = boolean | { blocked: string } | { historyFailed: true };
 export type HistoryRow = StorageRecords['history:'][number];
 
 export type Goal = {

@@ -19,10 +19,14 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 1. [app.tsx](../src/entrypoints/assistant.content/app.tsx) 组合[通用组件](../src/components/ui/)和[业务组件](../src/entrypoints/assistant.content/components/)，将用户操作交给页面控制器。[view-model.ts](../src/entrypoints/assistant.content/view-model.ts) 用列表快照和任务状态计算进度、按钮、警告和读屏摘要。
 2. [task/runner.js](../src/entrypoints/assistant.content/task/runner.js) 控制任务生命周期、定时器和进度保存。[step.js](../src/entrypoints/assistant.content/task/step.js) 每轮检查任务归属、积分、当前列表和在途数量，决定是否派发文章或交给 [navigation.js](../src/entrypoints/assistant.content/task/navigation.js) 翻页、切换栏目。
 3. [pages/list.js](../src/entrypoints/assistant.content/pages/list.js) 读取页面和文章地址。后台的 [commands/list.js](../src/entrypoints/background/commands/list.js) 校验地址、任务和并发上限，先保存文章编号，再创建后台标签页。浏览器明确拒绝创建时撤销这次记录。
-4. [pages/detail.js](../src/entrypoints/assistant.content/pages/detail.js) 向 [commands/detail.js](../src/entrypoints/background/commands/detail.js) 认领详情页。后台在关闭前再次核对文档和标签页状态。激活、移窗、固定或发声会触发接管，插件保留该页。
+4. [pages/detail.js](../src/entrypoints/assistant.content/pages/detail.js) 向 [commands/detail.js](../src/entrypoints/background/commands/detail.js) 认领详情页。绑定账号的任务在认领、点赞和关闭前都核对详情页账号。身份未加载时等待，账号不符时交还用户并记为未确认。激活、移窗、固定或发声也会触发接管。
 5. [session.ts](../src/entrypoints/background/session.ts) 串行处理认领、结算和清理，列表通过 `status` 获取统计。积分任务由 [commands/points.js](../src/entrypoints/background/commands/points.js) 找到同窗口的积分页，交给 [pages/points.js](../src/entrypoints/assistant.content/pages/points.js) 查询和 [goals.js](../src/entrypoints/assistant.content/task/goals.js) 计算。慢查询等待已有写入完成，查询期间仍可处理接管事件。
 
 ## 挂起、刷新和重启
+
+单页应用更换栏目时，消息来源地址可能仍指向文档初次加载的页面。内容脚本随请求发送当前 `location.hash`，后台只用它更新浏览器提供的地址片段，保留来源站点、路径、标签页和文档校验。启动、恢复和换栏都在后台写队列中核对列表归属。目标列表已被占用时，后来者暂停，保留上一栏目的进度。
+
+整个文档离开后，新标签页申请接管时，后台检查原标签页是否已经完成导航，并询问当前顶层页面是否仍是列表。原标签页正在加载、被回收或归属不明确时，继续保留原任务。
 
 [storage.ts](../src/entrypoints/background/storage.ts) 按账号状态选择存储位置。[database.ts](../src/entrypoints/background/database.ts) 用 [Dexie](https://dexie.org/docs/Tutorial/Getting-started) 管理扩展自己的 IndexedDB，只有后台会打开数据库。[progress.ts](../src/entrypoints/background/progress.ts) 负责进度、历史与账号隔离，[types/storage.ts](../src/types/storage.ts) 描述记录类型。
 
@@ -40,7 +44,7 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 ### 数据库与旧版升级
 
 - `progress` 以账号和任务编号为主键，另建账号与列表摘要的联合索引。任务翻页或切换栏目时更新同一条记录。
-- `history` 按账号查询，按自增编号倒序保留最近 100 条。暂停、恢复和结束时，进度与对应的历史记录在同一事务内提交。主动停止时若归档失败，后台会单独尝试删除进度，避免误恢复。
+- `history` 按账号查询，按自增编号倒序保留最近 100 条。进度与对应的历史记录优先在同一事务内提交。暂停归档失败时单独写入暂停状态，仍失败时面板提示风险并每隔 5 秒重试。主动停止时若归档失败，后台单独尝试删除进度，避免误恢复。
 - 升级后首次打开数据库时，后台从 `chrome.storage.local` 导入旧版账号进度和历史，并在同一事务内把待清理的键记入 `migrations` 表。提交后才删除旧键。若清理中断，下次只重试删除，避免重新导入已经清空的历史。
 
 相关文档见[开发指南](development.md)和[测试指南](testing.md)。

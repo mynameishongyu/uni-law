@@ -55,6 +55,10 @@ export function createStorage(api: typeof chrome, db = createDatabase(api.storag
       if (row) update[historyKey(scope)] = [row, ...(await readHistory(scope))].slice(0, historyLimit);
       try {
         await store.set(update);
+      } catch (error) {
+        if (terminal || !row || state.mode !== 'paused') throw error;
+        await put(activeKey(job), state);
+        return { historyFailed: true } as const;
       } finally {
         if (terminal) await store.remove(activeKey(job));
       }
@@ -73,6 +77,11 @@ export function createStorage(api: typeof chrome, db = createDatabase(api.storag
         await history(scope).offset(historyLimit).delete();
       });
     } catch (error) {
+      // 历史归档失败不能让已暂停的任务在重启后继续运行。新事务只写进度。
+      if (!terminal && state.mode === 'paused') {
+        await db.progress.put({ scope, state });
+        return { historyFailed: true } as const;
+      }
       // 写历史失败时仍要尊重主动停止，避免下次自动恢复。
       if (terminal) await db.progress.delete([scope, run]);
       throw error;

@@ -21,6 +21,7 @@ export type PanelTask = {
   multi: boolean;
   reached?: boolean;
   hint: string;
+  saveMessage?: string;
   visited: Set<string>;
   place?: { section: string; label: string };
 };
@@ -100,8 +101,8 @@ function taskSummary(s: Snapshot, t: PanelTask | null, connection: Connection, n
     if (t.mode === 'done' && t.reached) {
       if (left) lines.push('已停止，本页剩余 ' + left + ' 篇未处理。');
     } else lines.push('本页待处理 ' + left + ' 篇 · 后台 ' + pending + ' 篇');
-    lines.push('累计确认 ' + confirmed + ' 篇 · 未确认 ' + missed + ' 篇', t.hint);
-    hint = t.hint;
+    hint = t.saveMessage || t.hint;
+    lines.push('累计确认 ' + confirmed + ' 篇 · 未确认 ' + missed + ' 篇', hint);
   } else {
     hint =
       connection?.message ||

@@ -32,15 +32,34 @@ export function createRunner(services, { render, repaint }) {
   function checkpoint(t) {
     if (task !== t || !t.registered || t.mode === 'done') return;
     const state = recovery.pack(t);
-    const stamp = JSON.stringify(state);
+    const stamp = JSON.stringify([location.hash, state]);
     if (stamp === t.savedStamp) return;
     t.savedStamp = stamp;
-    void request('checkpoint', { run: t.run, state }).then(ok => {
-      if (ok !== true && task === t && t.mode !== 'done' && stamp === t.savedStamp) {
+    t.retrySaveAt = 0;
+    if (t.mode === 'paused') t.saveMessage = '已暂停，正在保存进度…';
+    const pending = request('checkpoint', { run: t.run, state });
+    t.saving = pending;
+    void pending.then(result => {
+      if (task !== t || t.mode === 'done' || pending !== t.saving) return;
+      t.saving = null;
+      if (result?.blocked) {
+        // 后台已将上一栏目的进度置为暂停。等用户解除占用后重新申请目标栏目。
         t.savedStamp = '';
-        pause(t, '保存进度失败，请检查本地存储和扩展状态后继续。');
-        repaint();
+        markPaused(t, result.blocked);
+      } else if (result !== true && !result?.historyFailed) {
+        t.savedStamp = '';
+        if (t.mode === 'running') pause(t, '保存进度失败，请检查本地存储和扩展状态后继续。');
+        else {
+          t.saveMessage = '暂停状态保存失败，刷新或重启可能自动继续。将自动重试。';
+          t.retrySaveAt = Date.now() + 5000;
+        }
+      } else if (t.mode === 'paused') {
+        t.saveMessage = result?.historyFailed ? '暂停进度已保存，但未能写入历史记录。' : '';
+      } else {
+        if (t.driveAfterSave) drive(t);
+        return;
       }
+      repaint();
     });
   }
 
@@ -103,25 +122,32 @@ export function createRunner(services, { render, repaint }) {
     };
     bindPage(task, s);
   }
-  function pause(t, reason) {
-    if (task !== t || t.mode !== 'running') return;
+  function markPaused(t, reason, pauseReason = reason) {
     clearTimeout(t.timer);
     t.timer = 0;
     t.epoch++;
     t.mode = 'paused';
     t.hint = reason;
+    t.pauseReason = pauseReason;
+    t.saveMessage = '';
     t.ready = 0;
+  }
+  function pause(t, reason, pauseReason = reason) {
+    if (task !== t || t.mode !== 'running') return;
+    markPaused(t, reason, pauseReason);
     checkpoint(t);
   }
   function resume(t, s) {
     t.mode = 'running';
+    t.saveMessage = '';
+    t.retrySaveAt = 0;
     t.lastProgress = Date.now();
     t.expanding = '';
     if (t.restoring) t.restoring = { since: Date.now() };
     if (!t.goal) t.day = goals.today();
     if (t.goal) {
       // 继续时保留原基线，允许重新连接用户修正后的积分页。
-      t.goal.check = 'resume';
+      t.goal.check = t.registered ? 'resume' : 'initial';
       t.goal.tabId = null;
       t.goal.reloading = t.goal.triedOpen = false;
       t.goal.waitAt = 0;
@@ -190,21 +216,25 @@ export function createRunner(services, { render, repaint }) {
     }, 800);
   }
 
-  function drive(t) {
+  async function drive(t) {
     if (t.busy || t.timer || !running(t)) return;
+    // 继续或换栏后等待后台确认归属，保留等待期间已到达的轮询。
+    t.driveAfterSave = Boolean(t.saving);
+    if (t.driveAfterSave) return;
     const epoch = t.epoch,
       current = () => running(t) && t.epoch === epoch;
     t.busy = true;
-    step(t, current)
-      .catch(error => {
-        console.warn('[UniLaw]', error.message);
-        if (current()) pause(t, '页面结构或扩展状态异常，请核对后继续。');
-      })
-      .finally(() => {
-        t.busy = false;
-        checkpoint(t);
-        repaint();
-      });
+    let verified;
+    try {
+      verified = await step(t, current);
+    } catch (error) {
+      console.warn('[UniLaw]', error.message);
+      if (current()) pause(t, '页面结构或扩展状态异常，请核对后继续。');
+    } finally {
+      t.busy = false;
+      checkpoint(t);
+      repaint(verified);
+    }
   }
 
   // 消息或定时器可能刚刚改变任务状态，只响应画面上对应的操作。
@@ -216,6 +246,7 @@ export function createRunner(services, { render, repaint }) {
   }
   function tick(s) {
     if (task && !task.restoring && changedColumn(task, s)) stop('栏目已切换，原任务已停止。');
+    if (task?.mode === 'paused' && task.retrySaveAt && Date.now() >= task.retrySaveAt) checkpoint(task);
     repaint(s);
     if (task) drive(task);
   }
