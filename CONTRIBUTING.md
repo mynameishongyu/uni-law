@@ -13,11 +13,12 @@
 
 1. 从最新的 `main` 创建工作分支。每个 PR 尽量只解决一个问题。
 2. 按[开发指南](docs/development.md)加载源码。修改扩展后，在 Chrome 中重新加载扩展并刷新测试页。
-3. 在项目根目录运行以下命令，随后用授权的测试账号或模拟页面检查受影响的流程。
+3. 使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2，在项目根目录安装开发依赖、运行测试并打包。随后用授权的测试账号或模拟页面检查受影响的流程。
 
 ```sh
-node --test tests/*.test.cjs
-python3 scripts/package.py
+pnpm install
+pnpm test
+pnpm build
 ```
 
 ## 提交拉取请求

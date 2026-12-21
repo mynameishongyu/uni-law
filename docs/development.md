@@ -11,7 +11,7 @@
 ## 本地开发
 
 1. 在包含本次改动所需代码的分支上新建工作分支。尽量让一个 PR 解决一个问题。
-2. 按[安装说明](usage.md#安装扩展)加载仓库根目录。扩展无需构建，也无需安装 npm 依赖。
+2. 按[安装说明](usage.md#安装扩展)加载仓库根目录。直接加载源码无需安装开发依赖或构建。
 3. 参照[代码索引](#按改动查找代码)定位模块。修改后，在 Chrome 扩展管理页点击「重新加载」，再刷新已打开的测试页面。
 
 ### 开发约定
@@ -47,10 +47,10 @@
 
 ## 验证改动
 
-持续集成使用 Node.js 24 和 Python 3。可以在仓库根目录用 Node.js 运行离线测试。修复缺陷时，建议先补一个能复现问题的用例，再运行全套测试。
+本地和持续集成都使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2。首次开发或锁文件更新后，在仓库根目录运行 `pnpm install`。修复缺陷时，建议先补一个能复现问题的用例，再运行全套离线测试。
 
 ```sh
-node --test tests/*.test.cjs
+pnpm test
 ```
 
 | 修改范围 | 对应测试 | 建议在测试环境复查 |
@@ -60,18 +60,21 @@ node --test tests/*.test.cjs
 | 中断与恢复 | [progress.test.cjs](../tests/progress.test.cjs) | 刷新列表、回收列表和积分标签、重启 Chrome。检查起始分数、页码和在途详情。换账号后验证进度隔离，分别取消和确认清空历史，再继续暂停的任务。 |
 | 翻页和切栏 | [navigation.test.cjs](../tests/navigation.test.cjs) | 模拟导航和分页器短暂缺失，延迟检查已成功的翻页、刷新与切栏，确认不会误停。 |
 | 积分计算 | [goals.test.cjs](../tests/goals.test.cjs) | 检查查询日期和起始分数，确认暂停后继续沿用原基线，达标后停止。 |
+| 扩展打包 | [package.test.cjs](../tests/package.test.cjs) | 解压后加载 `uni-law` 文件夹，检查图标、面板和后台服务。 |
 
 [tests/support.cjs](../tests/support.cjs) 提供本地页面和后台测试环境。离线测试不会连接平台。需要验证浏览器交互时，请使用授权的测试账号和测试数据。
 
 ## 打包与提交前检查
 
-改动涉及清单、脚本或图标时，可用 Python 3 验证安装包。
+改动涉及清单、脚本或图标时，运行以下命令生成并校验安装包。
 
 ```sh
-python3 scripts/package.py
+pnpm build
 ```
 
-脚本会按清单版本生成 `dist/uni-law-<版本号>.zip`。解压后，选择其中的 `uni-law` 文件夹试装。`dist/` 已由 Git 忽略。界面变化时，请同步更新 [README](../README.md)、[使用指南](usage.md)和[界面截图](screenshots/)。所有示例均使用模拟数据。
+[打包脚本](../scripts/package.mjs) 按清单版本生成 `dist/uni-law-<版本号>.zip`，逐个文件校验 CRC32 后才替换已有安装包。JSZip 仅用于开发，不会打入扩展。解压后，选择其中的 `uni-law` 文件夹试装。
+
+`dist/` 和 `node_modules/` 已由 Git 忽略。界面变化时，请同步更新 [README](../README.md)、[使用指南](usage.md)和[界面截图](screenshots/)。所有示例均使用模拟数据。
 
 提交前，运行 `git status --short` 核对改动范围。若新增权限或扩大域名范围，请在 PR 的 `Summary` 中说明原因。在 `How did you test this change?` 中分别说明离线测试和浏览器实测结果，注明未验证的场景。
 

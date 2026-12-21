@@ -44,10 +44,14 @@ jobs:
             echo "::error::请在 main 上运行，并填写与 manifest.json 一致的版本号（不含 v）。"
             exit 1
           fi
+      - name: 按锁文件安装开发依赖
+        run: |
+          corepack enable pnpm
+          pnpm install --frozen-lockfile --ignore-scripts
       - name: 运行离线测试
-        run: node --test tests/*.test.cjs
+        run: pnpm test
       - name: 打包并校验扩展
-        run: python3 scripts/package.py
+        run: pnpm build
       - name: 保存安装包
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
