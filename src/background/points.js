@@ -1,7 +1,7 @@
 'use strict';
 
-globalThis.LawCheck.scoreTabs = (() => {
-  const { platform, session } = globalThis.LawCheck;
+globalThis.UniLaw.scoreTabs = (() => {
+  const { platform, session } = globalThis.UniLaw;
   const { inApp, isList, POINTS } = platform;
   const { store, get, put, jobKey, pointsKey, gate } = session;
 
@@ -25,7 +25,7 @@ globalThis.LawCheck.scoreTabs = (() => {
       !job?.goal ||
       job.run !== msg.run ||
       job.document !== sender.documentId ||
-      (await gate(id, job)) !== 'running'
+      (await gate(id, job, true)) !== 'running'
     )
       return false;
     const sources = [];
@@ -33,17 +33,17 @@ globalThis.LawCheck.scoreTabs = (() => {
       if (!key.startsWith('points:')) continue;
       try {
         const tab = await chrome.tabs.get(record.id);
-        if (tab?.windowId === windowId && !tab.discarded) sources.push(record);
+        if (tab?.windowId === windowId) sources.push({ ...record, discarded: tab.discarded });
       } catch {
         /* 关闭标签页时由 onRemoved 清理 */
       }
     }
     if (!sources.length) {
-      // 只在启动时补开一次，积分页留给用户核对，绝不按详情页自动关闭。
+      // 启动或恢复时最多补开一次，积分页留给用户核对。
       if (msg.allowOpen) {
         const points = new URL(sender.url);
         points.hash = POINTS;
-        if ((await gate(id, job)) !== 'running') return false;
+        if ((await gate(id, job, true)) !== 'running') return false;
         const tab = await chrome.tabs.create({ windowId, active: false, url: points.href });
         return { waiting: true, opening: tab.id };
       }
@@ -53,20 +53,24 @@ globalThis.LawCheck.scoreTabs = (() => {
     if (sources.length > 1) return { error: '同一窗口有多个积分页，请只保留本次使用的一个，再继续。' };
     const source = sources[0];
     if (msg.opening && msg.opening !== source.id) return { error: '积分页已变化，请核对后继续。' };
-    if (msg.source && msg.source !== source.document) return { error: '积分页已更换，请核对账号和日期，再继续。' };
+    if (msg.tabId && msg.tabId !== source.id) return { error: '积分页已更换，请核对账号和日期，再继续。' };
+    if (source.discarded) {
+      if (!msg.reloading) await chrome.tabs.reload(source.id);
+      return { waiting: true, opening: source.id, reloading: true };
+    }
     try {
       const result = await chrome.tabs.sendMessage(
         source.id,
-        { kind: 'query-points', mode: msg.mode, range: msg.range },
+        { kind: 'query-points', mode: msg.mode, range: msg.range, scope: job.scope },
         { documentId: source.document }
       );
       if (result?.waiting) return { waiting: true };
       if (result?.error) return { error: result.error };
-      if (result) return { date: result.date, total: result.total, range: result.range, source: source.document };
+      if (result) return { date: result.date, total: result.total, range: result.range, tabId: source.id };
     } catch {
       /* 异步查询期间刷新或离开积分页 */
     }
-    return { error: '积分页已离开或未响应，请检查后继续。' };
+    return { waiting: true, opening: source.id };
   }
 
   return { scoreSource, readScore };

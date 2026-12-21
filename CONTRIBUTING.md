@@ -1,23 +1,36 @@
-# Contributing
+# 参与 UniLaw 开发
 
-Write pull request titles and descriptions in English.
+感谢你帮助改进 UniLaw。使用问题请先查阅[常见问题](docs/faq.md)。发现安全或隐私问题时，请通过[安全策略](SECURITY.md)中的私密渠道报告。
 
-Format pull request titles as `type: description` or `type(scope): description` following [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/). Choose a type that fits the change, such as `feat`, `fix`, `docs`, `refactor`, `test`, `ci`, or `chore`. Start the description with an imperative verb.
+## 提交反馈
 
-- `feat(panel): add an option to skip previously read articles`
+- [报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时，写明环境、重现步骤和实际结果。
+- [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml)时，描述使用场景和希望获得的效果。
+
+公开内容请使用模拟数据，移除账号、内部文章标题、完整链接和凭据。
+
+## 开发与验证
+
+1. 从最新的 `main` 创建工作分支。每个 PR 尽量只解决一个问题。
+2. 按[开发指南](docs/development.md)加载源码。修改扩展后，在 Chrome 中重新加载扩展并刷新测试页。
+3. 在项目根目录运行以下命令，随后用授权的测试账号或模拟页面检查受影响的流程。
+
+```sh
+node --test tests/*.test.cjs
+python3 scripts/package.py
+```
+
+## 提交拉取请求
+
+PR 标题和正文使用英文。标题遵循 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)，格式为 `type: description` 或 `type(scope): description`。说明以动词原形开头。
+
+- `feat(panel): add a filter for unread articles`
 - `fix(tabs): keep a detail tab open when the user takes over`
 - `docs: clarify how to install the extension`
 
-Include both sections below in every pull request description.
+请保留[PR 模板](.github/pull_request_template.md)中的两个标题。
 
-## Summary
+- **Summary** 说明改动原因、做法和影响。涉及新增权限或扩大站点范围时，请解释必要性。界面变化可附使用模拟数据的截图。
+- **How did you test this change?** 分别写明自动化测试与浏览器实测结果，列出未验证的场景及原因。
 
-Explain why the change is needed and what it changes. Link to a related issue when relevant. If the extension needs new permissions or access to more sites, explain why.
-
-## How did you test this change?
-
-Describe the checks you ran and what you observed. Report Node.js test results and Chrome checks separately. For UI changes, include a screenshot or recording when it helps reviewers see the result. If you did not test the change, explain why.
-
----
-
-See the [development guide (in Chinese)](docs/development.md) for issue reporting, local setup, testing, and packaging.
+合并前请解决评审对话，确认检查通过。主分支只接受 Squash 合并。

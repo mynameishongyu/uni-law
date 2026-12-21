@@ -1,17 +1,24 @@
 'use strict';
 
 // 一次只推进一个页面或栏目。等待目标列表稳定后才重置游标。
-globalThis.LawCheck.createNavigation = function createNavigation({ pause, stop, finish }) {
-  const { list, runtime } = globalThis.LawCheck;
+globalThis.UniLaw.createNavigation = function createNavigation({ pause, stop, finish }) {
+  const { list, runtime } = globalThis.UniLaw;
   const { disabled, visible, spinning } = runtime;
   const { gotoPage, menu: readMenu, queryButton, matchesBreadcrumb } = list;
 
+  // 重绘期间分页器缺失时 snapshot 会给出默认的第 1 页，不能据此结束或跳过任务。
+  const incomplete = (t, s) =>
+    !s.valid || (t.paged && !s.bar) || (t.column && !s.column) || (t.selected && !s.selected);
   const changedColumn = (t, s) =>
     !t.move &&
-    (t.url !== location.href || t.column !== s.column || (t.selected && s.selected && t.selected !== s.selected));
+    (t.url !== location.href ||
+      (!incomplete(t, s) &&
+        ((t.column && t.column !== s.column) || (t.selected && t.selected !== s.selected))));
   const samePage = (t, s) => s.page === t.page && s.signature === t.signature;
   function bindPage(t, s) {
     t.page = s.page;
+    t.paged = !!s.bar;
+    t.columnLabel = s.columnLabel;
     t.signature = s.signature;
     t.size = s.list.length;
     t.cursor = 0;
@@ -24,20 +31,22 @@ globalThis.LawCheck.createNavigation = function createNavigation({ pause, stop, 
   function transition(t, s, now) {
     const p = t.transition,
       flip = p.kind === 'flip';
+    const ready = !incomplete(t, s) && now - p.at >= 1500;
+    if (ready && flip && s.page === p.target && s.signature !== t.signature) {
+      bindPage(t, s);
+      return;
+    }
+    if (ready && !flip && samePage(t, s)) {
+      t.transition = null;
+      t.hint = '已更新第 ' + t.page + ' 页';
+      return;
+    }
     if (now - p.at >= (flip ? 15000 : 20000)) {
       p.timedOut = true;
       pause(t, flip ? '翻页未确认，请检查页码和列表。' : '刷新或恢复页码超时，请检查列表。');
       return;
     }
-    if (!s.valid || now - p.at < 1500) return;
-    if (flip) {
-      if (s.page === p.target && s.signature !== t.signature) bindPage(t, s);
-      return;
-    }
-    if (samePage(t, s)) {
-      t.transition = null;
-      t.hint = '已更新第 ' + t.page + ' 页';
-    } else if (s.page === '1' && t.page !== '1' && s.bar && now - p.last >= 2500) {
+    if (ready && !flip && s.page === '1' && t.page !== '1' && s.bar && now - p.last >= 2500) {
       if (p.tries >= 3 || !gotoPage(s.bar, t.page)) {
         pause(t, '无法恢复到第 ' + t.page + ' 页，请检查分页控件。');
         return;
@@ -135,18 +144,26 @@ globalThis.LawCheck.createNavigation = function createNavigation({ pause, stop, 
   function waitColumn(t, s, now) {
     const m = t.move,
       dest = m.target;
-    if (now - m.at > 22000) {
+    const loaded = s.valid && !spinning();
+    const arrived =
+      loaded &&
+      s.selected === dest.key &&
+      s.page === '1' &&
+      (!t.column || s.column) &&
+      matchesBreadcrumb(dest.section, dest.label) &&
+      (m.loaded || s.empty || s.signature !== t.signature || m.previous !== s.list[0]);
+    if (!arrived && now - m.at > 22000) {
       m.timedOut = true;
       pause(t, '未确认「' + dest.label + '」第 1 页，请检查栏目和页码。');
       return;
     }
-    if (s.selected && s.selected !== t.place.key && s.selected !== dest.key) {
-      stop('已切换到其他栏目，原任务已停止。');
-      return;
-    }
-    if (!s.valid || spinning()) {
+    if (!loaded) {
       m.loaded = true;
       m.stable = 0;
+      return;
+    }
+    if (s.selected && s.selected !== t.place.key && s.selected !== dest.key) {
+      stop('已切换到其他栏目，原任务已停止。');
       return;
     }
     if (s.selected !== dest.key) {
@@ -168,7 +185,7 @@ globalThis.LawCheck.createNavigation = function createNavigation({ pause, stop, 
       return;
     }
     // 选中样式可能先变，须等正文也完成切换。
-    if (!m.loaded && !s.empty && s.signature === t.signature && m.previous === s.list[0]) return;
+    if (!arrived) return;
     const stamp = JSON.stringify([location.href, s.column, s.signature, s.empty]);
     if (!m.stable || stamp !== m.stamp) {
       m.stamp = stamp;
@@ -213,5 +230,5 @@ globalThis.LawCheck.createNavigation = function createNavigation({ pause, stop, 
     s.arrow.click();
   }
 
-  return { samePage, changedColumn, bindPage, transition, waitColumn, identifyColumn, advance };
+  return { samePage, changedColumn, incomplete, bindPage, transition, waitColumn, identifyColumn, advance };
 };

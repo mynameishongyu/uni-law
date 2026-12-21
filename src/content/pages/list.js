@@ -1,7 +1,7 @@
 'use strict';
 
-globalThis.LawCheck.list = (() => {
-  const { text, visible, compact, shown, spinning, disabled } = globalThis.LawCheck.runtime;
+globalThis.UniLaw.list = (() => {
+  const { text, visible, compact, shown, spinning, disabled } = globalThis.UniLaw.runtime;
   const header = '.publicity-more-right-cart-list-header';
 
   // 标题可含 SVG、图标或空节点。已读标记不参与文章匹配。
@@ -97,7 +97,19 @@ globalThis.LawCheck.list = (() => {
       return true;
     }
     const input = bar.querySelector('.ant-pagination-options-quick-jumper input');
-    if (!visible(input) || disabled(input)) return false;
+    if (!visible(input) || disabled(input)) {
+      const active = Number(text(bar.querySelector('.ant-pagination-item-active')));
+      const next = bar.querySelector('.ant-pagination-next');
+      if (
+        active + 1 !== Number(page) ||
+        !visible(next) ||
+        next.getAttribute('aria-disabled') !== 'false' ||
+        disabled(next)
+      )
+        return false;
+      next.click();
+      return true;
+    }
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, page);
     input.dispatchEvent(new Event('input', { bubbles: true }));
     input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -117,22 +129,22 @@ globalThis.LawCheck.list = (() => {
 
   // 与主页面脚本约定事件名。每次解析后立即移除文章地址。
   function getTarget(h) {
-    const attr = 'data-law-check-destination';
+    const attr = 'data-uni-law-destination';
     return new Promise(resolve => {
       const timeout = setTimeout(() => {
-        h.dispatchEvent(new Event('law-check:cancel'));
+        h.dispatchEvent(new Event('uni-law:cancel'));
         done();
       }, 1400);
       function done() {
         clearTimeout(timeout);
-        h.removeEventListener('law-check:resolved', done);
+        h.removeEventListener('uni-law:resolved', done);
         const url = h.getAttribute(attr);
         h.removeAttribute(attr);
         resolve(url);
       }
       h.removeAttribute(attr);
-      h.addEventListener('law-check:resolved', done);
-      h.dispatchEvent(new Event('law-check:resolve', { bubbles: true }));
+      h.addEventListener('uni-law:resolved', done);
+      h.dispatchEvent(new Event('uni-law:resolve', { bubbles: true }));
     });
   }
 

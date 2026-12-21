@@ -5,6 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
 const manifest = require('../manifest.json');
+// 相对于清单的匹配路径解析站点目录，不对通配符做字符串替换。
+const appBase = new URL('.', manifest.content_scripts[0].matches[0]).href;
 
 const root = path.resolve(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
@@ -15,7 +17,7 @@ function run(ctx, file) {
 
 // 用清单里的实际顺序执行脚本。每次测试都创建独立的文档和命名空间。
 function content(hash = '#/other') {
-  const url = new URL(manifest.content_scripts[0].matches[0].replace('*', '') + hash);
+  const url = new URL(hash, appBase);
   const events = {};
   const receive = (name, fn) => {
     events[name] = fn;
@@ -25,11 +27,16 @@ function content(hash = '#/other') {
     URLSearchParams,
     console,
     crypto: webcrypto,
+    TextEncoder,
     location: url,
     clearTimeout,
     setTimeout,
     chrome: {
-      runtime: { onMessage: { addListener: fn => receive('message', fn) }, sendMessage: async () => false },
+      runtime: {
+        getManifest: () => manifest,
+        onMessage: { addListener: fn => receive('message', fn) },
+        sendMessage: async () => false,
+      },
     },
     document: { hidden: false, addEventListener: receive, querySelectorAll: () => [] },
     window: { addEventListener: receive },
@@ -38,15 +45,14 @@ function content(hash = '#/other') {
   for (const entry of manifest.content_scripts) {
     if (entry.world !== 'MAIN') for (const file of entry.js) run(ctx, file);
   }
-  return { app: ctx.LawCheck, events, url };
+  return { app: ctx.UniLaw, events, url };
 }
 
-function worker() {
-  const source = manifest.background.service_worker;
+function memoryStorage() {
   const data = new Map();
-  const storage = {
+  return {
     async get(key) {
-      if (key === null) return Object.fromEntries(data);
+      if (key === null) return structuredClone(Object.fromEntries(data));
       return { [key]: structuredClone(data.get(key)) };
     },
     async set(entries) {
@@ -56,6 +62,10 @@ function worker() {
       for (const key of [].concat(keys)) data.delete(key);
     },
   };
+}
+
+function worker(local = memoryStorage(), session = memoryStorage()) {
+  const source = manifest.background.service_worker;
   const listeners = {};
   const event = name => ({
     addListener: fn => {
@@ -68,9 +78,11 @@ function worker() {
     onUpdated: event('updated'),
     onRemoved: event('removed'),
   };
-  const chrome = { runtime: { id: 'test', onMessage: event('request') }, storage: { session: storage }, tabs };
+  const chrome = { runtime: { id: 'test', onMessage: event('request') }, storage: { session, local }, tabs };
   const ctx = vm.createContext({
     chrome,
+    crypto: webcrypto,
+    TextEncoder,
     console,
     URL,
     URLSearchParams,
@@ -80,7 +92,7 @@ function worker() {
   });
   run(ctx, source);
   const send = (msg, sender) => new Promise(resolve => listeners.request(msg, sender, resolve));
-  return { app: ctx.LawCheck, tabs, listeners, send };
+  return { app: ctx.UniLaw, tabs, listeners, send, local, session };
 }
 
-module.exports = { manifest, read, content, worker };
+module.exports = { manifest, appBase, read, content, worker };

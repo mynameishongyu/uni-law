@@ -1,7 +1,7 @@
 'use strict';
 
-globalThis.LawCheck.points = (() => {
-  const { platform, runtime, goals } = globalThis.LawCheck;
+globalThis.UniLaw.points = (() => {
+  const { platform, runtime, goals } = globalThis.UniLaw;
   const { POINTS } = platform;
   const { compact, disabled, shown, spinning, text, typing } = runtime;
   const { today, equalRange } = goals;
@@ -37,10 +37,16 @@ globalThis.LawCheck.points = (() => {
 
   // 看见一次查询结果更新后才允许推进。未更新的旧数字不能作本次回执。
   let querying = false;
-  async function queryScore({ kind, range }) {
+  async function queryScore({ kind, range, scope }) {
     if (!onPoints()) return { error: '积分页已离开，请检查后继续。' };
     if (querying || spinning() || !shown(scoreArea).length) return { waiting: true };
     if (typing() && document.hasFocus()) return { error: '积分页正在编辑，待页面稳定后继续。' };
+    const user = runtime.account();
+    if (scope?.startsWith('account:')) {
+      if (!user) return { waiting: true };
+      if ('account:' + (await platform.fingerprint(user)) !== scope)
+        return { error: '积分页账号不一致，已暂停。' };
+    }
     const day = today(),
       selectedRange = filters();
     if (
@@ -95,7 +101,8 @@ globalThis.LawCheck.points = (() => {
           resolve(result);
         }
         function poll() {
-          if (!onPoints() || today() !== day) return finish({ error: '积分页或日期已变化，请重新核对。' });
+          if (!onPoints() || today() !== day || runtime.account() !== user)
+            return finish({ error: '积分页、账号或日期已变化，请重新核对。' });
           if (shown('.ant-message-error,.ant-notification-notice-error').length)
             return finish({ error: '积分页提示查询失败，请核对后继续。' });
           if (waiting()) {

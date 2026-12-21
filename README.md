@@ -1,70 +1,161 @@
-# 法治平台 · 自动验收
-
-这款 Chrome 扩展从智慧法治平台的当前列表页开始，逐篇在后台打开文章，核对点赞状态并自动补赞。你可以选择只打开未读文章，也可以设置积分目标，达标后自动停止。请使用授权的测试账号。
-
-[安装](#安装扩展) · [选文章](#选择文章范围) · [设目标](#设置积分目标) · [启动与暂停](#启动与暂停) · [查结果](#核对结果)
-
-## 安装扩展
-
-1. 解压 ZIP 安装包，找到直接包含 `manifest.json` 的 `law-check` 文件夹。已有源码时可用项目根目录。
-2. 在 Chrome 地址栏输入 `chrome://extensions/`，按回车，打开右上角的 **「开发者模式」**。
-3. 点击左上角的 **「加载未打包的扩展程序」**（部分版本显示「加载已解压的扩展程序」），选择第 1 步的文件夹。
-
-![Chrome 扩展程序页面，右上角已开启开发者模式，左上角可点击加载未打包的扩展程序](docs/screenshots/install.png)
-
-看到「法治平台 · 自动验收」卡片且开关已开启，安装就完成了。请保留这个文件夹。如果平台页面已打开，刷新一次即可。
-
-## 选择文章范围
-
-登录平台，进入文章列表，例如「法治信息 → 工作动态」。先翻到希望开始的页面，再看左下角「自动验收」面板，确认栏目、页码和已读篇数。
-
-- **只核对当前栏目**　保持默认设置，目标分数留空。扩展从当前页核对到本栏目末页，已读但未点赞的文章也会补赞。
-- **只打开未读文章**　关闭「已读文章也核对点赞」。整页已读时直接翻页，跳过的文章不计入确认数。
-- **自动切换栏目**　打开「到达末页后自动切换到下一栏目」。扩展按左侧栏目顺序，从下一栏第 1 页继续。
-
-下图使用本地测试数据，分别展示默认设置和「只打开未读文章，新增 25 分后停止」的设置。
+<h1 align="center">
+  <a href="https://github.com/mynameishongyu/uni-law"><img src="icons/icon-128.png" width="64" height="64" valign="middle" alt="UniLaw 翻页对勾图标"></a> UniLaw
+</h1>
 
 <p align="center">
-  <img src="docs/screenshots/default.png" width="370" align="middle" alt="默认设置，当前页共 10 篇，已读 5 篇，包含已读文章，不切换栏目">
-  <img src="docs/screenshots/goal.png" width="370" align="middle" alt="示例设置，目标为本次新增 25 分，开启切换栏目，关闭已读文章核对">
+  <a href="https://github.com/mynameishongyu/uni-law/stargazers"><img src="https://img.shields.io/github/stars/mynameishongyu/uni-law?style=flat&amp;label=%E2%98%85&amp;color=1273b8" alt="GitHub 收藏数"></a>
+  <a href="https://github.com/mynameishongyu/uni-law/releases"><img src="https://img.shields.io/github/downloads/mynameishongyu/uni-law/total?label=%E4%B8%8B%E8%BD%BD&amp;color=008674" alt="累计下载量"></a>
+  <a href="https://github.com/mynameishongyu/uni-law/releases/latest"><img src="https://img.shields.io/github/v/release/mynameishongyu/uni-law?label=%E7%89%88%E6%9C%AC&amp;color=2276ac" alt="最新正式版"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-00786d" alt="MIT 许可证"></a>
+  <a href="#安装"><img src="https://img.shields.io/badge/Chrome-4285F4?logo=googlechrome&amp;logoColor=white" alt="适用于 Chrome"></a>
+  <a href="manifest.json"><img src="https://img.shields.io/badge/Manifest-V3-27465e" alt="Manifest V3"></a>
 </p>
-
-## 设置积分目标
-
-不限制分数时，留空「目标分数」，直接[启动任务](#启动与暂停)。
-
-要按分数停止，先选计分方式，再填正整数。除非你已手动设置过跨栏目开关，否则填入分数会自动开启它。只想核对当前栏目时，记得关掉这个开关。
-
-| 计分方式 | 达标条件 | 积分页日期 |
-| --- | --- | --- |
-| 本次新增 | 启动后增加的分数达到目标 | 自选起始日，截止到今天 |
-| 当日总分 | 今天的总分达到目标 | 起止日期都选今天 |
-| 区间总分 | 所选时段的总分达到目标 | 自选起始日，截止到今天 |
-
-1. 在列表所在的 Chrome 窗口里，只保留一个 **「我的积分」** 标签页。如果还没打开，可点击面板中的同名链接，或让扩展在启动时自动打开。
-2. 按上表设置日期，积分类型选 **「全部积分」**，点击「查询」。运行期间保持日期不变。
-
-## 启动与暂停
-
-回到列表页，点击 **「开启自动化」**。保留列表页，避免刷新、手动翻页或切换栏目，这些操作可能结束当前任务。
-
-- 点面板右上角的箭头可以收起面板，任务继续运行。若提示回到列表页，切回该标签即可继续翻页。
-- 点 **「暂停自动化」** 保留进度，点 **「继续任务」** 从原位置继续。若提示核对积分，请先修正筛选条件并重新查询。
-- 点 **「停止任务」** 结束本轮。已打开的详情页会保留。手动切到前台的详情页由你接管，扩展会停止自动操作该页。
-
-## 核对结果
 
 <p align="center">
-  <img src="docs/screenshots/running.png" width="370" alt="运行中，起始 90 分，当前 100 分，已新增 10 分，还差 15 分">
-  <img src="docs/screenshots/done.png" width="370" alt="已达标，当前 120 分，实际新增 30 分，超出目标 5 分，本页剩余 2 篇">
+  <sub><a href="#功能特性">功能特性</a> · <a href="#安装">安装</a> · <a href="#快速开始">快速开始</a> · <a href="docs/faq.md">常见问题</a> · <a href="CONTRIBUTING.md">参与贡献</a></sub>
 </p>
 
-这次测试从 **90 分** 开始，目标是新增 **25 分**。积分按篇结算，确认第 3 篇后，总分达到 **120 分**，实际新增 **30 分**。任务已达标，所以本页剩下的 2 篇不会再打开。
+<h2 align="center">法治学习，进度尽在掌握。</h2>
 
-- **核对积分**　回到「我的积分」，按原日期和「全部积分」重新查询。「本次新增」等于当前区间总分减去起始分数，同一账号的其他积分变化也会计入。
-- **核对文章**　「已读」显示当前页的阅读情况，「已确认」统计本次任务已确认点赞状态的文章。若有「未确认」，展开「查看未确认记录」检查对应文章。
-- **再次运行**　若所选范围已遍历完仍未达标，可点「调整设置」，确认起始页后点「从当前页重新开始」。
+<p align="center">
+  UniLaw 是一款为智慧法治平台设计的 Chrome 扩展。<br>
+  按栏目核对文章，跟踪积分目标，自动保存任务进度，中断后继续。
+</p>
 
----
+<h3 align="center"><a href="https://github.com/mynameishongyu/uni-law/releases/latest"><ins>下载 UniLaw</ins></a> &nbsp;·&nbsp; <a href="docs/usage.md"><ins>查看使用指南 →</ins></a></h3>
 
-反馈问题或参与开发，请查看[开发指南](docs/development.md)。提交 PR 前，请阅读[贡献规范](CONTRIBUTING.md)。
+<p align="center">
+  <img src="docs/assets/uni-law.png" width="960" alt="UniLaw 运行在模拟文章列表左下角，本次新增 10 分，距离目标还差 15 分">
+  <br><sub>界面示例使用模拟数据。请仅在授权的测试账号上运行，扩展会打开文章并自动补赞。</sub>
+</p>
+
+## 功能特性
+
+<table>
+<tr>
+<td width="50%" valign="middle">
+
+### 选择起始页
+
+先选好栏目和页码。可以只打开未读文章，也可以一起核对已读文章的点赞状态。
+
+[选择文章范围 →](docs/usage.md#选择文章范围)
+
+</td>
+<td width="50%" align="center">
+  <img src="docs/screenshots/default.png" width="100%" alt="任务设置面板，当前页 10 篇文章，已有 5 篇已读">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### 达标即停
+
+按本次新增、当日总分或区间总分设置目标。达到目标后自动停止，留空则按所选范围运行。
+
+[设置积分目标 →](docs/usage.md#设置积分目标)
+
+</td>
+<td width="50%" align="center">
+  <img src="docs/screenshots/goal.png" width="100%" alt="选择本次新增 25 分，只核对未读文章，允许跨栏目">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### 跨栏目核对
+
+开启跨栏目后，当前栏目核对完毕，面板会提示下一栏目名称，再从它的第 1 页继续。
+
+[设置核对范围 →](docs/usage.md#选择文章范围)
+
+</td>
+<td width="50%" align="center">
+  <img src="docs/screenshots/switch.png" width="100%" alt="工作动态已核对完毕，即将切换至普法课堂">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### 实时进度
+
+还差多少分、还有几篇待处理，面板里都能看到。需要手动检查的文章会列在未确认记录里。
+
+[核对结果 →](docs/usage.md#核对结果)
+
+</td>
+<td width="50%" align="center">
+  <img src="docs/screenshots/running.png" width="100%" alt="已新增 10 分，当前页还剩 3 篇待办，后台正在处理 1 篇">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### 中断恢复
+
+刷新或标签页被回收后，回到原列表，UniLaw 会核对栏目、页码和文章再继续。手动暂停的任务会保持暂停。
+
+[了解恢复条件 →](docs/usage.md#中断后自动恢复)
+
+</td>
+<td width="50%" align="center">
+  <img src="docs/screenshots/recovery.png" width="100%" alt="任务已恢复到工作动态第 3 页，保留原积分目标">
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### 任务历史
+
+查看最近 100 条记录中的时间、栏目、页码和中断原因。清空历史需再次确认，当前任务的进度会保留。
+
+[管理历史 →](docs/usage.md#查看和清空历史)
+
+</td>
+<td width="50%" align="center">
+  <img src="docs/screenshots/history.png" width="100%" alt="本机的历史记录，包含暂停位置、原因和已确认篇数">
+</td>
+</tr>
+</table>
+
+## 安装
+
+1. 在[最新正式版](https://github.com/mynameishongyu/uni-law/releases/latest)的附件中下载 `uni-law-版本号.zip`，解压后保留 `uni-law` 文件夹。
+2. 在 Chrome 地址栏输入 `chrome://extensions/`，打开右上角的「开发者模式」。
+3. 点击「加载未打包的扩展程序」，选择直接包含 `manifest.json` 的 `uni-law` 文件夹。
+
+看到「UniLaw · 法治学习助手」卡片后，刷新已打开的平台页面。[图文安装与更新指南 →](docs/usage.md#安装扩展)
+
+## 快速开始
+
+1. 使用授权测试账号登录智慧法治平台，打开文章列表并翻到起始页。
+2. 在左下角选择文章范围。初次使用建议将目标分数留空，保持跨栏目开关关闭。
+3. 点击「开启自动化」，保留列表页。需要暂时离开时点击「暂停自动化」，要结束本轮请点击「停止任务」。
+
+需要按积分停止时，先按[计分方式](docs/usage.md#设置积分目标)设置「我的积分」的查询日期。积分按篇结算，最终分数可能超过目标。
+
+## 常见问题
+
+- [为什么安装后没有面板？](docs/faq.md#为什么安装后没有面板)
+- [为什么目标设了 25 分，最后增加了 30 分？](docs/faq.md#为什么目标设了-25-分最后增加了-30-分)
+- [刷新或重启后会从哪里继续？](docs/faq.md#刷新或重启后会从哪里继续)
+
+[查看全部常见问题 →](docs/faq.md)
+
+## 隐私与数据安全
+
+- 扩展只在清单指定的智慧法治平台页面运行。打开文章和自动补赞可能改变平台上的已读、点赞和积分记录。
+- 识别到账号后，扩展在本机按账号保存进度和历史。未识别账号时，进度和历史仅在当前标签页有效。
+- 清空本地历史不会撤销平台上的操作。反馈问题时请移除账号、内部文章信息、完整链接和凭据。
+
+## 反馈与支持
+
+[报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml) · [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml) · [私密报告安全问题](SECURITY.md) · [版本记录](https://github.com/mynameishongyu/uni-law/releases)
+
+## 参与贡献
+
+扩展无需构建即可加载。请先阅读[贡献指南](CONTRIBUTING.md)，再按[开发指南](docs/development.md)运行测试和打包。
+
+## 开源许可
+
+UniLaw 采用 [MIT 许可证](LICENSE)。面板使用的 Lucide 图标保留[原许可声明](icons/LUCIDE-LICENSE.txt)。

@@ -1,16 +1,20 @@
 'use strict';
 
 // 只负责面板显示和用户操作。任务状态由 runner 传入。
-globalThis.LawCheck.createPanel = function createPanel(version, { controlTask, stopTask, clearInputError }) {
+globalThis.UniLaw.createPanel = function createPanel(
+  { name, short_name: shortName = name, version },
+  { controlTask, stopTask, clearInputError, historyRequest }
+) {
   const {
     panelTemplate: { icon, markup },
     goals,
-  } = globalThis.LawCheck;
+  } = globalThis.UniLaw;
   const host = document.createElement('div');
   host.style.cssText = 'all:initial;position:fixed;z-index:2147483646;left:min(16px,3vw);bottom:min(18px,3vh);';
   const root = host.attachShadow({ mode: 'closed' });
   const byId = id => root.getElementById(id);
   root.innerHTML = markup;
+  const history = globalThis.UniLaw.createHistory(root, historyRequest);
 
   const card = root.querySelector('section'),
     meter = byId('meter');
@@ -44,7 +48,9 @@ globalThis.LawCheck.createPanel = function createPanel(version, { controlTask, s
     }
     put(el.lastElementChild, label);
   }
-  root.querySelector('.brand').title = '自动验收 v' + version;
+  card.setAttribute('aria-label', name);
+  root.querySelector('.brand').title = name + ' v' + version;
+  set('label', shortName);
   set('version', ' · ' + version + ' · ');
   function quickAction() {
     const action = card.dataset.action;
@@ -290,7 +296,9 @@ globalThis.LawCheck.createPanel = function createPanel(version, { controlTask, s
       ...(t?.goal ? goalView(t.goal, progress, remaining) : plain),
     });
   }
-  function draw(s, { task: t, notice, inputError }) {
+  function draw(s, { task: t, notice, inputError }, connection) {
+    byId('history').disabled = !!connection && !connection.ready;
+    byId('history').title = connection?.temporary ? '历史记录（仅本标签页）' : '历史记录';
     const lines = [
       (s.page ? '第 ' + s.page + ' 页 · ' : '') + '当前页 ' + s.list.length + ' 篇 · 已读 ' + s.count + ' 篇',
     ];
@@ -311,7 +319,8 @@ globalThis.LawCheck.createPanel = function createPanel(version, { controlTask, s
                 ? '待核对'
                 : '已完成'
             : '运行中';
-      if (t.place) lines.unshift(t.place.section + ' › ' + t.place.label + ' · 第 ' + t.visited.size + ' 个栏目');
+      if (t.place)
+        lines.unshift(t.place.section + ' › ' + t.place.label + ' · 第 ' + t.visited.size + ' 个栏目');
       if (t.mode === 'done' && t.reached) {
         if (left) lines.push('已停止，本页剩余 ' + left + ' 篇未处理。');
       } else lines.push('本页待处理 ' + left + ' 篇 · 后台 ' + pending + ' 篇');
@@ -328,14 +337,40 @@ globalThis.LawCheck.createPanel = function createPanel(version, { controlTask, s
       });
     } else {
       const hint =
-        notice || (!s.valid ? '等待文章和页码加载' : s.empty ? '本栏目暂无文章，可开启自动切换栏目。' : '');
+        connection?.message ||
+        notice ||
+        (!s.valid
+          ? '等待文章和页码加载'
+          : s.empty
+            ? '本栏目暂无文章，可开启自动切换栏目。'
+            : connection?.temporary
+              ? '暂未识别账号，进度仅保留在本标签页。'
+              : '');
       if (hint) lines.push(hint);
       list({ s, label: '未运行', summary: lines.join('\n'), hint, notice, inputError });
+      if (connection && !connection.ready) auto.disabled = true;
     }
   }
 
+  function restore(t) {
+    target.value = t.goal ? String(t.goal.target) : '';
+    kind.value = t.goal?.kind || 'delta';
+    includeRead.checked = t.includeRead;
+    cross.checked = t.multi;
+    explicitScope = true;
+    describeKind();
+    describeScope();
+  }
+
   function reset() {
+    history.reset();
     host.style.display = 'none';
+    target.value = '';
+    kind.value = 'delta';
+    includeRead.checked = true;
+    cross.checked = explicitScope = false;
+    describeKind();
+    describeScope();
     configure.setAttribute('aria-expanded', 'false');
     issues.open = false;
     target.removeAttribute('aria-invalid');
@@ -346,6 +381,7 @@ globalThis.LawCheck.createPanel = function createPanel(version, { controlTask, s
   return {
     draw,
     reset,
+    restore,
     settings: () => ({
       target: target.value,
       kind: kind.value,

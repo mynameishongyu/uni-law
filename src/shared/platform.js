@@ -1,7 +1,7 @@
 'use strict';
 
 // 隔离脚本和后台各有自己的命名空间，主页面脚本不加载此文件。
-globalThis.LawCheck = (() => {
+globalThis.UniLaw = (() => {
   const LIST = '#/publicityPage/more/';
   const DETAIL = '#/publicity/operationsManagement/review/';
   const POINTS = '#/work/points';
@@ -17,5 +17,11 @@ globalThis.LawCheck = (() => {
     return ids.length === 1 ? ids[0].trim() : '';
   }
   const maxPending = hasGoal => (hasGoal ? 1 : 2);
-  return { platform: Object.freeze({ LIST, DETAIL, POINTS, inApp, isList, detailId, maxPending }) };
+  async function fingerprint(value) {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+    return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
+  }
+  return {
+    platform: Object.freeze({ LIST, DETAIL, POINTS, inApp, isList, detailId, maxPending, fingerprint }),
+  };
 })();
