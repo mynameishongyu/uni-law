@@ -61,9 +61,13 @@ export function createList(runtime) {
     ).some(e => /暂无数据|暂无内容|暂无文章|暂无相关数据|没有数据|No data/i.test(text(e)));
   }
 
+  // 切栏时只向任务传递节点标识，不让任务持有旧列表的 DOM。
+  const rows = new WeakMap();
+  let sequence = 0;
   function snapshot() {
     const list = shown(header),
       bars = shown('.ant-pagination');
+    if (list[0] && !rows.has(list[0])) rows.set(list[0], ++sequence);
     const bar = bars.length === 1 ? bars[0] : null;
     const page = bars.length ? text(bar?.querySelector('.ant-pagination-item-active')) : '1';
     const arrow = bar?.querySelector('.ant-pagination-next');
@@ -75,6 +79,7 @@ export function createList(runtime) {
     const valid = /^[1-9]\d*$/.test(page) && (list.length || noArticles) && list.every(name) && !spinning();
     return {
       list,
+      firstRow: list[0] && rows.get(list[0]),
       bar,
       page,
       arrow,

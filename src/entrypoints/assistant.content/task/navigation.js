@@ -1,3 +1,4 @@
+import {columnAction, pageAction, samePage, turnAction} from '../../../task/navigation';
 // 一次只推进一个页面或栏目。等待目标列表稳定后才重置游标。
 export function createNavigation({ list, runtime }, { pause, stop, finish }) {
   const { disabled, visible, spinning } = runtime;
@@ -7,11 +8,11 @@ export function createNavigation({ list, runtime }, { pause, stop, finish }) {
   const incomplete = (t, s) =>
     !s.valid || (t.paged && !s.bar) || (t.column && !s.column) || (t.selected && !s.selected);
   const changedColumn = (t, s) =>
-    !t.move &&
+    t.position.kind !== 'switch' &&
     (t.url !== location.href ||
       (!incomplete(t, s) &&
         ((t.column && t.column !== s.column) || (t.selected && t.selected !== s.selected))));
-  const samePage = (t, s) => s.page === t.page && s.signature === t.signature;
+
   function bindPage(t, s) {
     t.page = s.page;
     t.paged = !!s.bar;
@@ -20,34 +21,23 @@ export function createNavigation({ list, runtime }, { pause, stop, finish }) {
     t.size = s.list.length;
     t.cursor = 0;
     t.ready = t.waitRead = t.nextQuery = 0;
-    t.transition = null;
+    t.position = {kind:'ready'};
     t.hint = '正在核对第 ' + s.page + ' 页';
   }
 
   // 刷新前记住目标页。只有页码和内容都匹配才允许继续。
   function transition(t, s, now) {
-    const p = t.transition,
-      flip = p.kind === 'flip';
-    const ready = !incomplete(t, s) && now - p.at >= 1500;
-    if (ready && flip && s.page === p.target && s.signature !== t.signature) {
-      bindPage(t, s);
-      return;
-    }
-    if (ready && !flip && samePage(t, s)) {
-      t.transition = null;
+    const p = t.position;
+    const action = turnAction(t,p,{page:s.page,signature:s.signature,complete:!incomplete(t,s),paged:!!s.bar},now);
+    if (action === 'arrived') return bindPage(t,s);
+    if (action === 'refreshed') {
+      t.position = {kind:'ready'};
       t.hint = '已更新第 ' + t.page + ' 页';
-      return;
-    }
-    if (now - p.at >= (flip ? 15000 : 20000)) {
+    } else if (action === 'timeout') {
       p.timedOut = true;
-      pause(t, flip ? '翻页未确认，请检查页码和列表。' : '刷新或恢复页码超时，请检查列表。');
-      return;
-    }
-    if (ready && !flip && s.page === '1' && t.page !== '1' && s.bar && now - p.last >= 2500) {
-      if (p.tries >= 3 || !gotoPage(s.bar, t.page)) {
-        pause(t, '无法恢复到第 ' + t.page + ' 页，请检查分页控件。');
-        return;
-      }
+      pause(t, p.kind === 'flip' ? '翻页未确认，请检查页码和列表。' : '刷新或恢复页码超时，请检查列表。');
+    } else if (action === 'failed' || action === 'jump') {
+      if (action === 'failed' || !gotoPage(s.bar,t.page)) return pause(t, '无法恢复到第 ' + t.page + ' 页，请检查分页控件。');
       p.tries++;
       p.last = now;
       t.hint = '正在恢复第 ' + t.page + ' 页';
@@ -71,7 +61,7 @@ export function createNavigation({ list, runtime }, { pause, stop, finish }) {
       pause(t, '没有找到可用的查询按钮。');
       return;
     }
-    t.transition = { kind: 'query', at: now, tries: 0, last: 0 };
+    t.position = { kind: 'query', at: now, tries: 0, last: 0 };
     t.nextQuery = now + 10000;
     t.hint = '正在刷新第 ' + t.page + ' 页';
     q.click();
@@ -99,7 +89,8 @@ export function createNavigation({ list, runtime }, { pause, stop, finish }) {
       pause(t, '没有识别到当前选中的栏目，请核对左侧红色选中项。');
       return false;
     }
-    t.place = menu.current;
+    const {section,label,key} = menu.current;
+    t.place = {section,label,key};
     t.visited.add(t.place.key);
     t.selected = t.place.key;
     t.expanding = '';
@@ -134,68 +125,42 @@ export function createNavigation({ list, runtime }, { pause, stop, finish }) {
       return;
     }
     t.hint = '正在切换至「' + next.section + ' · ' + next.label + '」';
-    t.move = { target: next, at: now, previous: s.list[0], stable: 0, loaded: false };
+    const {section,label,key} = next;
+    t.position = {kind:'switch',target:{section,label,key},at:now,previous:s.firstRow};
     next.el.click();
   }
 
   function waitColumn(t, s, now) {
-    const m = t.move,
-      dest = m.target;
-    const loaded = s.valid && !spinning();
-    const arrived =
-      loaded &&
-      s.selected === dest.key &&
-      s.page === '1' &&
-      (!t.column || s.column) &&
-      matchesBreadcrumb(dest.section, dest.label) &&
-      (m.loaded || s.empty || s.signature !== t.signature || m.previous !== s.list[0]);
-    if (!arrived && now - m.at > 22000) {
-      m.timedOut = true;
-      pause(t, '未确认「' + dest.label + '」第 1 页，请检查栏目和页码。');
-      return;
-    }
-    if (!loaded) {
-      m.loaded = true;
-      m.stable = 0;
-      return;
-    }
-    if (s.selected && s.selected !== t.place.key && s.selected !== dest.key) {
-      stop('已切换到其他栏目，原任务已停止。');
-      return;
-    }
-    if (s.selected !== dest.key) {
-      // 组件重绘后可能再次折叠，选中项需要重新显示。
-      if (!s.selected) {
-        const g = readMenu().groups?.find(g => g.section === dest.section);
-        if (g?.expand) expandGroup(t, dest.section, g.expand);
+    const m = t.position;
+    const dest = m.target;
+    const action = columnAction(t,m,{
+       paged:!!s.bar,loaded:s.valid && !spinning(),selected:s.selected,page:s.page,column:s.column,empty:s.empty,
+      firstRow:s.firstRow,signature:s.signature,url:location.href,breadcrumb:matchesBreadcrumb(dest.section,dest.label),
+    }, now);
+    switch(action.kind) {
+      case 'timeout':
+        m.timedOut = true;
+        return pause(t,'未确认「' + dest.label + '」第 1 页，请检查栏目和页码。');
+      case 'stop': return stop('已切换到其他栏目，原任务已停止。');
+      case 'loading': m.loaded = true; m.stable = 0; return;
+      case 'expand': {
+        const group = readMenu().groups?.find(g => g.section === dest.section);
+        if (group?.expand) expandGroup(t,dest.section,group.expand);
+        m.stable = 0;
+        return;
       }
-      m.stable = 0;
-      return;
+      case 'jump': m.jumped = gotoPage(s.bar,'1'); m.stable = 0; return;
+      case 'wait': m.stable = 0; return;
+      case 'observe': m.stamp = action.stamp; m.stable = now; return;
+      case 'settling': return;
+      case 'arrived': break;
     }
-    if (!matchesBreadcrumb(dest.section, dest.label)) {
-      m.stable = 0;
-      return;
-    }
-    if (s.page !== '1') {
-      if (!m.jumped && now - m.at > 1600 && s.bar) m.jumped = gotoPage(s.bar, '1');
-      m.stable = 0;
-      return;
-    }
-    // 选中样式可能先变，须等正文也完成切换。
-    if (!arrived) return;
-    const stamp = JSON.stringify([location.href, s.column, s.signature, s.empty]);
-    if (!m.stable || stamp !== m.stamp) {
-      m.stamp = stamp;
-      m.stable = now;
-      return;
-    }
-    if (now - m.stable < 1000) return;
     t.url = location.href;
     t.column = s.column;
     t.selected = s.selected;
     t.place = dest;
     t.visited.add(dest.key);
-    t.move = null;
+
     t.expanding = '';
     t.invalidAt = 0;
     bindPage(t, s);
@@ -203,26 +168,21 @@ export function createNavigation({ list, runtime }, { pause, stop, finish }) {
   }
 
   function advance(t, s, now) {
-    if (s.count !== s.list.length) {
+    const action = pageAction({count:s.count,size:s.list.length,empty:s.empty,paged:!!s.bar,
+      last:!!s.arrow && disabled(s.arrow),canFlip:visible(s.arrow) && s.arrow?.getAttribute('aria-disabled') === 'false'},t.multi);
+    if (action === 'refresh') {
       t.ready = 0;
-      refresh(t, now);
-      return;
+      return refresh(t,now);
     }
-    if (s.empty || !s.bar || (s.arrow && disabled(s.arrow))) {
-      if (t.multi) nextColumn(t, s, now);
-      else finish(t);
-      return;
-    }
-    if (!visible(s.arrow) || s.arrow.getAttribute('aria-disabled') !== 'false') {
-      pause(t, '无法确认下一页是否可用，请核对分页控件。');
-      return;
-    }
+    if(action === 'nextColumn') return nextColumn(t,s,now);
+    if(action === 'finish') return finish(t);
+    if(action === 'unknown') return pause(t,'无法确认下一页是否可用，请核对分页控件。');
     if (!t.ready) t.ready = now;
     if (now - t.ready < 2000) {
       t.hint = '本页已核对，即将翻页';
       return;
     }
-    t.transition = { kind: 'flip', target: String(Number(t.page) + 1), at: now };
+    t.position = { kind: 'flip', target: String(Number(t.page) + 1), at: now };
     t.hint = '正在等待第 ' + t.transition.target + ' 页加载';
     s.arrow.click();
   }

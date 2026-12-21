@@ -1,3 +1,4 @@
+import { controlAction, resumePosition } from '../../../task/state';
 import { platform } from '../../../utils/platform.ts';
 import { goals } from './goals.js';
 import { createNavigation } from './navigation.js';
@@ -82,7 +83,7 @@ export function createRunner(services, { render, repaint }) {
     task === t &&
     t.mode === 'running' &&
     t.account === runtime.account() &&
-    (t.url === location.href || (t.move && location.hash.startsWith(LIST)));
+    (t.url === location.href || (t.position.kind === 'switch' && location.hash.startsWith(LIST)));
   function start(s, settings) {
     if (!s.valid) {
       notice = '列表或页码尚未就绪，请等加载完成后再试。';
@@ -111,7 +112,7 @@ export function createRunner(services, { render, repaint }) {
       selected: s.selected,
       visited: new Set(),
       place: null,
-      move: null,
+      position: { kind:'ready' },
       seen: new Set(),
       registered: false,
       busy: false,
@@ -143,7 +144,7 @@ export function createRunner(services, { render, repaint }) {
     t.retrySaveAt = 0;
     t.lastProgress = Date.now();
     t.expanding = '';
-    if (t.restoring) t.restoring = { since: Date.now() };
+
     if (!t.goal) t.day = goals.today();
     if (t.goal) {
       // 继续时保留原基线，允许重新连接用户修正后的积分页。
@@ -154,22 +155,9 @@ export function createRunner(services, { render, repaint }) {
       t.goal.opening = null;
       t.goal.after = 0;
     }
-    if (t.move) {
-      if (t.move.timedOut && s.selected === t.place.key && samePage(t, s) && location.href === t.url)
-        t.move = null;
-      else {
-        t.move.at = Date.now();
-        t.move.stable = 0;
-        t.move.jumped = false;
-      }
-    }
+    t.position = resumePosition(t.position, t.lastProgress, s.valid && samePage(t, s),
+      s.selected === t.place?.key && location.href === t.url);
     t.waitRead = t.invalidAt = 0;
-    // 翻页超时后，如果仍在原页，继续时允许重新发起翻页，不重复处理文章。
-    if (t.transition?.timedOut && s.valid && samePage(t, s)) t.transition = null;
-    if (t.transition) {
-      t.transition.at = Date.now();
-      t.transition.tries = t.transition.last = 0;
-    }
     t.hint = '正在恢复任务';
     checkpoint(t);
   }
@@ -200,13 +188,13 @@ export function createRunner(services, { render, repaint }) {
   }
   function authorize(run, score = false) {
     if (!task || run !== task.run || task.mode === 'done') return 'stopped';
-    if (task.move || task.restoring || task.account !== runtime.account()) return 'paused';
+    if (task.position.kind !== 'ready' || task.account !== runtime.account()) return 'paused';
     if (task.url !== location.href) return 'stopped';
     const s = snapshot();
     if (incomplete(task, s) || changedColumn(task, s)) return 'paused';
     if (task.goal?.check === 'resume' && !score) return 'paused';
     if (task.goal && task.goal.date !== goals.today()) return 'paused';
-    return running(task) && s.valid && samePage(task, s) && !task.transition ? 'running' : 'paused';
+    return running(task) && s.valid && samePage(task, s) ? 'running' : 'paused';
   }
 
   function scheduleNext(t, current) {
@@ -239,13 +227,14 @@ export function createRunner(services, { render, repaint }) {
 
   // 消息或定时器可能刚刚改变任务状态，只响应画面上对应的操作。
   function control(expected, settings) {
-    if ((task?.mode || 'idle') !== expected) return;
-    if (expected === 'running') pause(task, '手动暂停，已保留第 ' + task.page + ' 页的进度。');
-    else if (expected === 'paused') resume(task, snapshot());
+    const action = controlAction(task?.mode ?? 'idle',expected);
+    if (action === 'ignore') return;
+    if (action === 'pause') pause(task, '手动暂停，已保留第 ' + task.page + ' 页的进度。');
+    else if (action === 'resume') resume(task, snapshot());
     else start(snapshot(), settings);
   }
   function tick(s) {
-    if (task && !task.restoring && changedColumn(task, s)) stop('栏目已切换，原任务已停止。');
+    if (task && task.position.kind !== 'locate' && changedColumn(task, s)) stop('栏目已切换，原任务已停止。');
     if (task?.mode === 'paused' && task.retrySaveAt && Date.now() >= task.retrySaveAt) checkpoint(task);
     repaint(s);
     if (task) drive(task);
@@ -260,7 +249,7 @@ export function createRunner(services, { render, repaint }) {
     restore,
     authorize,
     clearInputError,
-    isMoving: () => Boolean(task?.move),
+    isMoving: () => task?.position.kind === 'switch',
     isActive: () => Boolean(task && task.mode !== 'done'),
     state: () => ({ task, notice, inputError }),
   };

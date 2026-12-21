@@ -1,10 +1,11 @@
+import {nextWork} from '../../../task/state';
 import { platform } from '../../../utils/platform.ts';
 import { goals } from './goals.js';
 
 // 单次推进只负责在当前快照上决定下一步。异步回执需区分任务归属和本轮是否仍在运行。
 export function createStep(services, { nav, pause, stop, finish, scheduleNext, repaint, owns }) {
   const { list, runtime, recovery } = services;
-  const { detailId, maxPending } = platform;
+  const { detailId } = platform;
   const { snapshot, name, getTarget } = list;
   const { typing, request } = runtime;
   const { samePage, changedColumn, incomplete, transition, waitColumn, identifyColumn, advance } = nav;
@@ -101,11 +102,11 @@ export function createStep(services, { nav, pause, stop, finish, scheduleNext, r
       pause(t, '已跨日，请停止任务并重新核对积分日期。');
       return;
     }
-    if (t.restoring) {
+    if (t.position.kind === 'locate') {
       if (!typing()) await recovery.locate(t, snapshot(), nav, current, pause);
       return;
     }
-    if (t.move) {
+    if (t.position.kind === 'switch') {
       if (!typing()) waitColumn(t, snapshot(), Date.now());
       return;
     }
@@ -146,7 +147,7 @@ export function createStep(services, { nav, pause, stop, finish, scheduleNext, r
       t.ready = 0;
       return;
     }
-    if (t.transition) {
+    if (t.position.kind !== 'ready') {
       transition(t, s, now);
       return;
     }
@@ -165,36 +166,30 @@ export function createStep(services, { nav, pause, stop, finish, scheduleNext, r
       t.cursor++;
       t.advanceRecovered = false;
     }
-    if (stats.pending && now - t.lastProgress >= 45000) {
+    const action = nextWork(t,s.readFlags,document.hidden,now);
+    if (action.kind === 'timeout') {
       pause(t, '后台详情页等待超时，请检查未返回的页面。');
       return;
     }
-    if (
-      t.goal &&
-      (t.goal.check === 'resume' ||
-        (!stats.pending && (t.goal.check || (!t.goal.fresh && now - t.goal.checkedAt > 20000))))
-    ) {
+    if (action.kind === 'score') {
       await checkGoal(t, current);
       return;
     }
     if (t.goal) t.goal.fresh = false;
     if (t.multi && !t.place && !identifyColumn(t)) return;
-    // 保留原列表索引。解析链接可能触发标题点击，须在此之前跳过已读项。
-    if (!t.includeRead) {
-      while (t.cursor < t.size && s.readFlags[t.cursor]) t.cursor++;
-    }
-    if (t.cursor < t.size && stats.pending < maxPending(t.goal)) {
+    t.cursor = action.cursor;
+    if (action.kind === 'dispatch') {
       await dispatch(t, s.list[t.cursor], current);
       if (current() && t.cursor < t.size) scheduleNext(t, current);
       return;
     }
-    if (stats.pending) {
+    if (action.kind === 'wait') {
       t.hint = '等待后台返回核对结果';
       if (t.cursor < t.size) scheduleNext(t, current);
       // 等待回执没有操作页面，绘制时复用本轮查完后台状态后的快照。
       return s;
     }
-    if (document.hidden && !t.goal && !t.multi) {
+    if (action.kind === 'foreground') {
       t.hint = '请回到列表页，继续核对和翻页';
       return s;
     }

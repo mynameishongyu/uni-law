@@ -14,10 +14,10 @@ function detailId(url: URL) {
   const ids = new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1)).getAll('articleId');
   return ids.length === 1 ? ids[0].trim() : '';
 }
-const maxPending = (hasGoal: unknown) => (hasGoal ? 1 : 2);
+
 async function fingerprint(value: string) {
   const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return Array.from(new Uint8Array(bytes), x => x.toString(16).padStart(2, '0')).join('');
 }
 
-export const platform = /* @__PURE__ */ Object.freeze({ LIST, DETAIL, POINTS, inApp, isList, detailId, maxPending, fingerprint });
+export const platform = /* @__PURE__ */ Object.freeze({ LIST, DETAIL, POINTS, inApp, isList, detailId, fingerprint });

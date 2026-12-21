@@ -16,7 +16,7 @@ export function createRecovery(list) {
       page: t.page,
       paged: t.paged,
       signature: t.signature,
-      restoring: !!t.restoring,
+      restoring: t.position.kind === 'locate',
       size: t.size,
       cursor: t.cursor,
       includeRead: t.includeRead,
@@ -26,8 +26,8 @@ export function createRecovery(list) {
       selected: t.selected,
       place: place(t.place),
       visited: [...t.visited],
-      movingTo: t.restoring ? t.movingTo : place(t.move?.target),
-      flippingTo: t.restoring ? t.flippingTo : t.transition?.target,
+      movingTo: t.position.kind === 'locate' ? t.movingTo : t.position.kind === 'switch' ? place(t.position.target) : undefined,
+      flippingTo: t.position.kind === 'locate' ? t.flippingTo : t.position.kind === 'flip' ? t.position.target : undefined,
       goal: g && { kind: g.kind, target: g.target, base: g.base, total: g.total, date: g.date, range: g.range },
     };
   }
@@ -49,7 +49,7 @@ export function createRecovery(list) {
       epoch: 0,
       timer: 0,
       busy: false,
-      restoring: { since: Date.now() },
+      position: { kind:'locate', since: Date.now() },
       lastProgress: Date.now(),
       invalidAt: 0,
       goal,
@@ -64,7 +64,7 @@ export function createRecovery(list) {
 
   // 重新进入列表常回到第 1 页。先核对栏目，再尝试定位原页，内容匹配后才解除操作锁。
   async function locate(t, s, nav, current, pause) {
-    const r = t.restoring,
+    const r = t.position,
       now = Date.now();
     const target = t.flippingTo || t.page;
     const fail = () => pause(t, '无法确认原栏目第 ' + target + ' 页，请核对栏目、页码和文章后继续。');
@@ -112,7 +112,7 @@ export function createRecovery(list) {
       if (now - r.since >= 15000) fail();
       return;
     }
-    t.restoring = null;
+    t.position = { kind:'ready' };
     t.lastProgress = now;
     t.hint = '已恢复第 ' + t.page + ' 页，继续核对';
   }

@@ -183,15 +183,15 @@ test('翻页指令已发出但尚未确认时回收，重载到原页后只补�
   const old = { ...state, bar: {}, valid: true, list: [1, 2] };
   const locate = async s => {
     await app.recovery.locate(t, s, nav, () => true, expect.fail);
-    if (t.restoring) t.restoring.stable = Date.now() - 700;
+    if (t.position.kind === 'locate') t.position.stable = Date.now() - 700;
   };
   for (let i = 0; i < 4; ++i) await locate(old);
   expect(clicks).toStrictEqual(['36']);
-  expect(t.restoring).toBeTruthy();
+  expect(t.position.kind).toBe('locate');
   const next = { ...old, page: '36', signature: 'new articles' };
   await locate(next);
   await locate(next);
-  expect(t.restoring).toBeNull();
+  expect(t.position.kind).toBe('ready');
   expect(t.page).toBe('36');
   expect(t.cursor).toBe(0);
 });
@@ -273,7 +273,7 @@ test('恢复后校验账号、页面内容和积分基线，跨日期保持暂�
   const t = app.recovery.restore(data, 'sample-user');
   const s = { ...state, valid: true, bar: {}, list: [1, 2] };
   const nav = app.createNavigation({});
-  t.restoring = { since: Date.now() - 25000 };
+  t.position = { kind:'locate', since: Date.now() - 25000 };
   const attempt = async snapshot => {
     await app.recovery.locate(
       t,
@@ -282,7 +282,7 @@ test('恢复后校验账号、页面内容和积分基线，跨日期保持暂�
       () => true,
       () => {}
     );
-    if (t.restoring) t.restoring.stable = Date.now() - 700;
+    if (t.position.kind === 'locate') t.position.stable = Date.now() - 700;
     await app.recovery.locate(
       t,
       snapshot,
@@ -292,9 +292,9 @@ test('恢复后校验账号、页面内容和积分基线，跨日期保持暂�
     );
   };
   await attempt({ ...s, signature: 'a different page' });
-  expect(t.restoring).toBeTruthy();
+  expect(t.position.kind).toBe('locate');
   await attempt(s);
-  expect(t.restoring).toBeNull();
+  expect(t.position.kind).toBe('ready');
   expect(t.cursor).toBe(1);
   expect(t.goal.check).toBe('resume');
   expect(t.goal.base).toBe(90);

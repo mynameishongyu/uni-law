@@ -148,7 +148,7 @@ export function startContent(ctx, createPanel, services = createPageServices()) 
       if (!runner.isActive() || !e.isTrusted || !(e.target instanceof Element)) return;
       const { task } = runner.state();
       // 自动定位失败后，允许用户在原列表手动定位，再由恢复流程复核内容。
-      if (task.restoring && task.mode === 'paused') return;
+      if (task.position.kind === 'locate' && task.mode === 'paused') return;
       if (list.inMenu(e.target)) runner.stop('手动选择了栏目，原任务已停止。');
       if (e.target.closest('.ant-pagination li:not(.ant-pagination-options)'))
         runner.stop('手动切换了页码，原任务已停止。');

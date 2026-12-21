@@ -20,7 +20,7 @@ function navigation() {
   };
   const t = {
     column: s.column, selected: 'A', url: url.href, page: s.page, cursor: 0,
-    transition: null, move: null, place: null, visited: new Set<string>(),
+    position: {kind:'ready'} as import('@/task/state').Position, place: null, visited: new Set<string>(),
   };
   nav.bindPage(t, s);
   return { t, s, nav, reasons };
@@ -29,13 +29,13 @@ function navigation() {
 test('文章已就绪时延迟 15 秒或 60 秒检查翻页和刷新不误暂停', () => {
   for (const ms of [14999, 15000, 60000]) {
     const { nav, s, t, reasons } = navigation();
-    t.transition = { kind: 'query', at: 0 };
+    t.position = { kind: 'query', at: 0, tries:0, last:0 };
     nav.transition(t, s, ms);
-    expect(t.transition).toBeNull();
-    t.transition = { kind: 'flip', target: '36', at: 0 };
+    expect(t.position.kind).toBe('ready');
+    t.position = { kind: 'flip', target: '36', at: 0 };
     nav.transition(t, { ...s, page: '36', signature: '36-A' }, ms);
     expect(t.page).toBe('36');
-    expect(t.transition).toBeNull();
+    expect(t.position.kind).toBe('ready');
     expect(reasons).toStrictEqual([]);
   }
 });
@@ -53,7 +53,7 @@ test('仍是旧正文、栏目或分页器缺失时不把临时状态作为完�
     expect(nav.changedColumn(t, temp)).toBeFalsy();
   }
   expect(nav.changedColumn(t, { ...s, selected: 'B' })).toBeTruthy();
-  t.transition = { kind: 'flip', target: '36', at: 0 };
+  t.position = { kind: 'flip', target: '36', at: 0 };
   nav.transition(t, { ...s, page: '36' }, 60000);
   expect(reasons[0]).toMatch(/翻页未确认/);
   expect(t.page).toBe('35');
@@ -62,14 +62,14 @@ test('仍是旧正文、栏目或分页器缺失时不把临时状态作为完�
 test('切栏完成后即使延迟一分钟也先核验稳定的目标正文', () => {
   const { nav, s, t, reasons } = navigation();
   t.place = { key: 'A' };
-  t.move = { target: { key: 'B', section: '法律', label: '动态' }, at: 0, previous: s.list[0] };
+  t.position = { kind:'switch', target: { key: 'B', section: '法律', label: '动态' }, at: 0, previous: 1 };
   t.visited = new Set(['A']);
   const target = { ...s, page: '1', signature: '1-B', selected: 'B', column: '法律' };
   nav.waitColumn(t, target, 60000);
   nav.waitColumn(t, target, 61000);
   expect(reasons).toStrictEqual([]);
   expect(t.selected).toBe('B');
-  expect(t.move).toBeNull();
+  expect(t.position.kind).toBe('ready');
   expect(t.cursor).toBe(0);
   expect(t.visited.size).toBe(2);
 });

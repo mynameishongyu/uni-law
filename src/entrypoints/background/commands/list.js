@@ -1,8 +1,9 @@
+import { maxPending } from '../../../task/state';
 import { platform } from '../../../utils/platform.ts';
 
 /** @param {typeof chrome} api */
 export function createListCommand(api, storage, session, progress) {
-  const { isList, detailId, maxPending } = platform;
+  const { isList, detailId } = platform;
   const { jobKey, childKey, get, put } = storage;
   const { children, stop, settle, gate } = session;
 
