@@ -54,6 +54,33 @@ async function panel(context, page, log) {
     await cdp.send('DOM.focus', { backendNodeId: node.backendDOMNodeId });
   }
   return {
+    // 从 Chromium 的无障碍节点读取真实布局，无需开放扩展的 Shadow Root。
+    async measure(role, name) {
+      const node = await find(role, name);
+      const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: node.backendDOMNodeId });
+      try {
+        const { result, exceptionDetails } = await cdp.send('Runtime.callFunctionOn', {
+          objectId: object.objectId,
+          returnByValue: true,
+          functionDeclaration: `function () {
+            const root = this.getRootNode();
+            const box = this.getBoundingClientRect();
+            const style = getComputedStyle(this);
+            const thumb = this.querySelector('[data-slot="switch-thumb"]');
+            return {
+              mode: root.mode, focused: root.activeElement === this, colorScheme: style.colorScheme,
+              x: box.x + box.width / 2, y: box.y + box.height / 2,
+              fontSize: style.fontSize, border: style.borderLeftWidth,
+              thumb: thumb && thumb.getBoundingClientRect().left - box.left,
+            };
+          }`,
+        });
+        assert.ok(!exceptionDetails, exceptionDetails?.text);
+        return result.value;
+      } finally {
+        await cdp.send('Runtime.releaseObject', { objectId: object.objectId });
+      }
+    },
     async press(name, role = 'button') {
       log.push('操作 ' + name);
       await focus(role, name);

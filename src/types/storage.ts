@@ -33,7 +33,7 @@ export interface StorageRecords {
     visited: string[]
     confirmed: number
     missed: number
-    goal: object | null
+    goal: Goal | null
     mode: 'running' | 'paused'
     page: string
     reason: string
@@ -58,3 +58,12 @@ export interface StorageRecords {
 export type Job = StorageRecords['job:'];
 export type SavedProgress = NonNullable<StorageRecords['progress:']>;
 export type HistoryRow = StorageRecords['history:'][number];
+
+export type Goal = {
+  kind: 'delta' | 'total' | 'range';
+  target: number;
+  date: string;
+  base: number | null;
+  total: number | null;
+  range?: { start: string; end: string };
+};

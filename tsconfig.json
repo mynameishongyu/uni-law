@@ -1,6 +1,7 @@
 {
   "extends": "./.wxt/tsconfig.json",
   "compilerOptions": {
+    "paths": { "@/*": ["./src/*"] },
     "allowJs": true,
     "checkJs": true,
     "noEmit": true,

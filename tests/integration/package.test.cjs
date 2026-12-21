@@ -8,7 +8,8 @@ const { dirname, join } = require('node:path');
 const JSZip = require('jszip');
 
 const files = [
-  'LICENSE', 'REACT-LICENSE.txt', 'icons/LUCIDE-LICENSE.txt', 'icons/icon.svg', 'icons/16.png', 'icons/32.png',
+  'LICENSE', 'REACT-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
+  'icons/LUCIDE-LICENSE.txt', 'icons/icon.svg', 'icons/16.png', 'icons/32.png',
   'content-scripts/assistant.js', 'background.js', 'content-scripts/capture.js',
 ];
 

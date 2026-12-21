@@ -37,11 +37,25 @@ pnpm dev
 | 页面入口、账号识别和消息通信 | [controller.js](../src/entrypoints/assistant.content/controller.js) 和 [runtime.js](../src/entrypoints/assistant.content/runtime.js) |
 | 列表、详情与积分页的网页控件 | [assistant.content/pages](../src/entrypoints/assistant.content/pages/) |
 | 任务启动与暂停、派发、积分和恢复 | [assistant.content/task](../src/entrypoints/assistant.content/task/) |
-| React 面板、表单和历史弹窗 | [app.jsx](../src/entrypoints/assistant.content/app.jsx)、[Settings.jsx](../src/entrypoints/assistant.content/components/Settings.jsx) 和 [History.jsx](../src/entrypoints/assistant.content/components/History.jsx) |
+| React 面板、表单和历史弹窗 | [app.tsx](../src/entrypoints/assistant.content/app.tsx)、[settings.tsx](../src/entrypoints/assistant.content/components/settings.tsx) 和 [history.tsx](../src/entrypoints/assistant.content/components/history.tsx) |
+| shadcn/ui 组件、主题和页面样式隔离 | [components/ui](../src/components/ui/)、[theme.css](../src/assets/styles/theme.css) 和 [panel.css](../src/assets/styles/panel.css) |
 | 后台消息分发与三类命令 | [background/worker.ts](../src/entrypoints/background/worker.ts) 和 [commands](../src/entrypoints/background/commands/) |
 | 会话、持久化与历史归档 | [session.ts](../src/entrypoints/background/session.ts)、[storage.ts](../src/entrypoints/background/storage.ts) 和 [progress.ts](../src/entrypoints/background/progress.ts) |
 
 新增脚本前请查看[架构说明](architecture.md)，核对运行环境、模块依赖和恢复流程。新增选项时，检查暂停、继续和切换栏目后能否保留本次选择。
+
+## 更新界面和主题
+
+[shadcn CLI](https://ui.shadcn.com/docs/cli) 已初始化，使用 Base UI 的 Vega 风格、Lucide 图标和 Tailwind CSS 4。配置见 [components.json](../components.json)。克隆后直接安装锁文件中的依赖即可。新增组件时先运行 `pnpm exec shadcn info` 核对目标目录，再运行 `pnpm exec shadcn add 组件名`。
+
+以下命令用于重新获取当前组件和 [tweakcn 的 Vercel 主题](https://tweakcn.com/r/themes/vercel.json)。执行前保存本地改动，执行后检查生成的差异。日常构建使用仓库内的代码，无需访问组件或主题注册表。
+
+```sh
+pnpm exec shadcn add button badge card input label native-select switch progress collapsible tooltip dialog alert-dialog
+pnpm exec shadcn add https://tweakcn.com/r/themes/vercel.json
+```
+
+面板在自己的容器上启用 `.dark`。主题颜色和圆角定义来自 Vercel，Geist 拉丁字形随扩展打包，中文使用系统字体。将业务组合放在 `assistant.content/components/`，将 Shadow DOM 的尺寸换算和辅助功能样式放在 `panel.css`，便于独立更新生成的组件。
 
 ## 验证改动
 

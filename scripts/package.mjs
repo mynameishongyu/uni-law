@@ -7,7 +7,8 @@ import JSZip from 'jszip';
 
 function runtimeFiles(manifest) {
   const files = new Set([
-    'manifest.json', 'LICENSE', 'REACT-LICENSE.txt', 'icons/icon.svg', 'icons/LUCIDE-LICENSE.txt',
+    'manifest.json', 'LICENSE', 'REACT-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
+    'icons/icon.svg', 'icons/LUCIDE-LICENSE.txt',
     ...Object.values(manifest.icons),
     ...Object.values(manifest.action.default_icon),
     ...manifest.content_scripts.flatMap(entry => [...entry.js, ...(entry.css || [])]),

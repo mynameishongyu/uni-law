@@ -12,11 +12,11 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 
 入口通过 ES 模块显式导入依赖。[utils/platform.ts](../src/utils/platform.ts) 定义站点范围、路由判断和并发规则。隔离环境和后台各有独立内存，通过扩展消息通信。生产构建保留旧版后台脚本地址 `src/background/worker.js`，兼容原目录升级。
 
-[mount.jsx](../src/entrypoints/assistant.content/mount.jsx) 将 React 根节点和样式放进封闭的 Shadow DOM，隔离平台样式。轮询更新进度时保留表单输入，切换账号或恢复存档时重建表单。离开列表后隐藏面板，扩展失效时卸载组件并清理监听器。
+[mount.tsx](../src/entrypoints/assistant.content/mount.tsx) 在封闭的 Shadow DOM 内挂载 React 和样式。[历史弹窗](../src/entrypoints/assistant.content/components/history.tsx) 通过 Base UI 的 `DialogPortal` 指定容器。面板、悬浮提示和两层弹窗共用这个容器，避免把深色主题应用到平台页面。轮询时保留表单输入，切换账号或恢复存档时重建表单。离开列表后隐藏面板，扩展失效时卸载组件、字体和监听器。
 
 ## 从点击开始到收到回执
 
-1. [app.jsx](../src/entrypoints/assistant.content/app.jsx) 管理折叠、表单和历史弹窗，将用户操作交给页面控制器。[view-model.js](../src/entrypoints/assistant.content/view-model.js) 用列表快照和任务状态计算进度、按钮、警告和读屏摘要。
+1. [app.tsx](../src/entrypoints/assistant.content/app.tsx) 组合[通用组件](../src/components/ui/)和[业务组件](../src/entrypoints/assistant.content/components/)，将用户操作交给页面控制器。[view-model.ts](../src/entrypoints/assistant.content/view-model.ts) 用列表快照和任务状态计算进度、按钮、警告和读屏摘要。
 2. [task/runner.js](../src/entrypoints/assistant.content/task/runner.js) 控制任务生命周期、定时器和进度保存。[step.js](../src/entrypoints/assistant.content/task/step.js) 每轮检查任务归属、积分、当前列表和在途数量，决定是否派发文章或交给 [navigation.js](../src/entrypoints/assistant.content/task/navigation.js) 翻页、切换栏目。
 3. [pages/list.js](../src/entrypoints/assistant.content/pages/list.js) 读取页面和文章地址。后台的 [commands/list.js](../src/entrypoints/background/commands/list.js) 校验地址、任务和并发上限，先保存文章编号，再创建后台标签页。浏览器明确拒绝创建时撤销这次记录。
 4. [pages/detail.js](../src/entrypoints/assistant.content/pages/detail.js) 向 [commands/detail.js](../src/entrypoints/background/commands/detail.js) 认领详情页。后台在关闭前再次核对文档和标签页状态。激活、移窗、固定或发声会触发接管，插件保留该页。

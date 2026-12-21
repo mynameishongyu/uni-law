@@ -1,9 +1,45 @@
+import type { Goal } from '../../types/storage.ts';
 import { goals } from './task/goals.js';
+
+export type Settings = {
+  target: string;
+  kind: Goal['kind'];
+  multi: boolean;
+  includeRead: boolean;
+  explicitScope?: boolean;
+};
+
+export type Connection = { ready: boolean; temporary?: boolean; message?: string };
+type Stats = { pending: number; confirmed: number; missed: number; records?: string[] };
+export type PanelTask = {
+  mode: 'running' | 'paused' | 'done';
+  cursor: number;
+  size: number;
+  stats: Stats;
+  goal?: Goal;
+  includeRead: boolean;
+  multi: boolean;
+  reached?: boolean;
+  hint: string;
+  visited: Set<string>;
+  place?: { section: string; label: string };
+};
+export type Snapshot = {
+  page: string;
+  columnLabel: string;
+  list: unknown[];
+  count: number;
+  valid: boolean;
+  empty: boolean;
+  readFlags: boolean[];
+};
+export type TaskState = { task: PanelTask | null; notice: string; inputError: boolean };
+export type PanelView = ReturnType<typeof panelView>;
 
 // 纯计算，面板文字、读屏摘要和折叠状态共用同一份任务快照。
 const types = { delta: '本次新增', total: '当日总分', range: '区间总分' };
-const fmt = n => n.toLocaleString('zh-CN');
-function goalView(g) {
+const fmt = (n: number) => n.toLocaleString('zh-CN');
+function goalView(g: Goal) {
   const progress = goals.progress(g),
     remaining = goals.remaining(g);
   const type = types[g.kind],
@@ -15,7 +51,7 @@ function goalView(g) {
   const scoreText = ready
     ? type + ' ' + fmt(progress) + ' / ' + limit + ' 分 · ' + gap + '\n' + when + '\n' + totals
     : type + '目标 ' + limit + ' 分 · ' + gap;
-  const short = date => date.slice(5).replace('-', '/');
+  const short = (date: string) => date.slice(5).replace('-', '/');
   const period =
     !ready || g.range.start === g.date || g.range.start.slice(0, 4) !== g.date.slice(0, 4)
       ? when
@@ -41,15 +77,15 @@ function goalView(g) {
   };
 }
 
-function taskLabel(task) {
+function taskLabel(task: PanelTask) {
   if (task.mode === 'paused') return '已暂停';
   if (task.mode !== 'done') return '运行中';
   if (task.goal) return task.reached ? '已达标' : '未达标';
   return task.stats.missed ? '待核对' : '已完成';
 }
 
-function taskSummary(s, t, connection, notice) {
-  let left = 0, label = '未运行', hint;
+function taskSummary(s: Snapshot, t: PanelTask | null, connection: Connection, notice: string) {
+  let left = 0, label = '未运行', hint: string;
   const lines = [
     (s.page ? '第 ' + s.page + ' 页 · ' : '') + '当前页 ' + s.list.length + ' 篇 · 已读 ' + s.count + ' 篇',
   ];
@@ -82,7 +118,7 @@ function taskSummary(s, t, connection, notice) {
   return { left, label, hint, summary: lines.join('\n') };
 }
 
-function issueText(stats) {
+function issueText(stats?: Stats) {
   if (!stats?.missed) return '';
   const { missed, records = [] } = stats;
   const prefix = missed > records.length ? '仅显示最近 ' + records.length + ' 条\n' : '';
@@ -94,9 +130,9 @@ const buttons = {
   running: ['Pause', '暂停自动化'],
   paused: ['Play', '继续任务'],
   done: ['RotateCcw', '从当前页重新开始'],
-};
+} as const;
 
-export function panelView(s, { task: t, notice, inputError }, connection) {
+export function panelView(s: Snapshot, { task: t, notice, inputError }: TaskState, connection: Connection) {
   const mode = t?.mode || 'idle';
   const action = mode === 'running' || mode === 'paused' ? mode : '';
   const { left, label, summary, hint } = taskSummary(s, t, connection, notice);
@@ -140,6 +176,8 @@ export function panelView(s, { task: t, notice, inputError }, connection) {
       missed: fmt(t.stats.missed),
     },
     display: {
+      caption: '', gap: '', period: '', periodTitle: '', subline: '', scoreText: '',
+      phrase: false, position: '', unit: '', done: 0, total: 0, segmented: false,
       label,
       summary,
       action,

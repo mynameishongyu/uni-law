@@ -19,6 +19,7 @@
     "test:e2e": "node --test \"tests/e2e/*.e2e.cjs\""
   },
   "devDependencies": {
+    "@tailwindcss/postcss": "4.3.5",
     "@types/chrome": "0.3.10",
     "@types/node": "24.19.5",
     "@types/react": "19.3.4",
@@ -26,11 +27,19 @@
     "@wxt-dev/module-react": "1.2.2",
     "jszip": "3.10.2",
     "playwright": "1.66.1",
+    "shadcn": "4.24.1",
+    "tailwindcss": "4.3.5",
+    "tw-animate-css": "1.5.0",
     "typescript": "5.9.3",
     "vite": "8.4.5",
     "wxt": "0.21.5"
   },
   "dependencies": {
+    "@base-ui/react": "1.10.0",
+    "@fontsource-variable/geist": "5.3.1",
+    "class-variance-authority": "0.7.1",
+    "cn": "0.5.2",
+    "lucide-react": "1.94.0",
     "react": "19.3.1",
     "react-dom": "19.3.1"
   }

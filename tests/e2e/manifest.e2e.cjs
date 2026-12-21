@@ -28,6 +28,7 @@ test('生产 ZIP 只包含预期入口，保持 MV3、站点范围、权限和�
     assert.equal(entry.js.length, 1);
   }
   for (const path of [
+    'LICENSE', 'THIRD-PARTY-NOTICES.txt', 'REACT-LICENSE.txt', 'icons/LUCIDE-LICENSE.txt',
     ...Object.values(manifest.icons), ...Object.values(manifest.action.default_icon),
     manifest.background.service_worker, ...manifest.content_scripts.flatMap(entry => entry.js),
   ]) {

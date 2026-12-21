@@ -154,10 +154,10 @@
 
 ## 参与贡献
 
-UniLaw 使用 WXT 和 Vite 构建扩展，使用 React 开发页面内的面板。从源码开发时，按[开发指南](docs/development.md#本地开发)运行 `pnpm dev`，在 Chrome 中加载 `.output/chrome-mv3-dev/`。安装发布版只需解压 ZIP。
+UniLaw 使用 WXT 和 Vite 构建扩展。页面内的面板使用 React、[shadcn/ui](https://ui.shadcn.com/) 和 [tweakcn 的 Vercel 深色主题](https://tweakcn.com/editor/theme?theme=vercel)。从源码开发时，按[开发指南](docs/development.md#本地开发)运行 `pnpm dev`，在 Chrome 中加载 `.output/chrome-mv3-dev/`。安装发布版只需解压 ZIP。
 
 [架构说明](docs/architecture.md)介绍任务如何恢复，[测试指南](docs/testing.md)介绍如何本地复现 PR 检查。提交前请阅读[贡献指南](CONTRIBUTING.md)。
 
 ## 开源许可
 
-UniLaw 采用 [MIT 许可证](LICENSE)。安装包保留了 [Lucide 图标](public/icons/LUCIDE-LICENSE.txt)和 [React、React DOM](public/REACT-LICENSE.txt) 的许可声明。
+UniLaw 采用 [MIT 许可证](LICENSE)。安装包保留了 [Lucide 图标](public/icons/LUCIDE-LICENSE.txt)、[React 和 React DOM](public/REACT-LICENSE.txt)、[shadcn/ui、Geist 字体及其他依赖](public/THIRD-PARTY-NOTICES.txt)的许可声明。
