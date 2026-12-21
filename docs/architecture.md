@@ -6,25 +6,25 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 
 | 运行环境 | 入口 | 职责 |
 | --- | --- | --- |
-| 网页主环境（MAIN） | [capture.content.js](../src/entrypoints/capture.content.js) | 在 `document_start` 注册[标题点击监听](../src/page/capture.js)，从链接或一次打开事件获取详情地址，通过 `uni-law:` 事件返回结果。 |
-| 扩展隔离环境（ISOLATED） | [assistant.content.jsx](../src/entrypoints/assistant.content.jsx) | 在 `document_idle` 启动[页面控制器](../src/content/main.js)，识别路由和账号，连接后台，按页面类型挂载面板或操作网页控件。 |
-| 后台 Service Worker | [background.js](../src/entrypoints/background.js) | [worker.js](../src/background/worker.js) 同步注册监听器，检查消息来源和文档，将请求交给对应命令。 |
+| 网页主环境（MAIN） | [capture.content.ts](../src/entrypoints/capture.content.ts) | 在 `document_start` 注册[标题点击监听](../src/entrypoints/capture.content.ts)，从链接或一次打开事件获取详情地址，通过 `uni-law:` 事件返回结果。 |
+| 扩展隔离环境（ISOLATED） | [assistant.content/index.tsx](../src/entrypoints/assistant.content/index.tsx) | 在 `document_idle` 启动[页面控制器](../src/entrypoints/assistant.content/controller.js)，识别路由和账号，连接后台，按页面类型挂载面板或操作网页控件。 |
+| 后台 Service Worker | [background/index.ts](../src/entrypoints/background/index.ts) | [worker.ts](../src/entrypoints/background/worker.ts) 同步注册监听器，检查消息来源和文档，将请求交给对应命令。 |
 
-入口通过 ES 模块显式导入依赖。[shared/platform.js](../src/shared/platform.js) 定义站点范围、路由判断和并发规则。隔离环境和后台各有独立内存，通过扩展消息通信。生产构建保留旧版后台脚本地址 `src/background/worker.js`，兼容原目录升级。
+入口通过 ES 模块显式导入依赖。[utils/platform.ts](../src/utils/platform.ts) 定义站点范围、路由判断和并发规则。隔离环境和后台各有独立内存，通过扩展消息通信。生产构建保留旧版后台脚本地址 `src/background/worker.js`，兼容原目录升级。
 
-[mount.jsx](../src/content/panel/mount.jsx) 将 React 根节点和样式放进封闭的 Shadow DOM，隔离平台样式。轮询更新进度时保留表单输入，切换账号或恢复存档时重建表单。离开列表后隐藏面板，扩展失效时卸载组件并清理监听器。
+[mount.jsx](../src/entrypoints/assistant.content/mount.jsx) 将 React 根节点和样式放进封闭的 Shadow DOM，隔离平台样式。轮询更新进度时保留表单输入，切换账号或恢复存档时重建表单。离开列表后隐藏面板，扩展失效时卸载组件并清理监听器。
 
 ## 从点击开始到收到回执
 
-1. [Panel.jsx](../src/content/panel/Panel.jsx) 管理折叠、表单和历史弹窗，将用户操作交给页面控制器。[view-model.js](../src/content/panel/view-model.js) 用列表快照和任务状态计算进度、按钮、警告和读屏摘要。
-2. [task/runner.js](../src/content/task/runner.js) 控制任务生命周期、定时器和进度保存。[step.js](../src/content/task/step.js) 每轮检查任务归属、积分、当前列表和在途数量，决定是否派发文章或交给 [navigation.js](../src/content/task/navigation.js) 翻页、切换栏目。
-3. [pages/list.js](../src/content/pages/list.js) 读取页面和文章地址。后台的 [commands/list.js](../src/background/commands/list.js) 校验地址、任务和并发上限，先保存文章编号，再创建后台标签页。浏览器明确拒绝创建时撤销这次记录。
-4. [pages/detail.js](../src/content/pages/detail.js) 向 [commands/detail.js](../src/background/commands/detail.js) 认领详情页。后台在关闭前再次核对文档和标签页状态。激活、移窗、固定或发声会触发接管，插件保留该页。
-5. [session.js](../src/background/session.js) 串行处理认领、结算和清理，列表通过 `status` 获取统计。积分任务由 [commands/points.js](../src/background/commands/points.js) 找到同窗口的积分页，交给 [pages/points.js](../src/content/pages/points.js) 查询和 [goals.js](../src/content/task/goals.js) 计算。慢查询等待已有写入完成，查询期间仍可处理接管事件。
+1. [app.jsx](../src/entrypoints/assistant.content/app.jsx) 管理折叠、表单和历史弹窗，将用户操作交给页面控制器。[view-model.js](../src/entrypoints/assistant.content/view-model.js) 用列表快照和任务状态计算进度、按钮、警告和读屏摘要。
+2. [task/runner.js](../src/entrypoints/assistant.content/task/runner.js) 控制任务生命周期、定时器和进度保存。[step.js](../src/entrypoints/assistant.content/task/step.js) 每轮检查任务归属、积分、当前列表和在途数量，决定是否派发文章或交给 [navigation.js](../src/entrypoints/assistant.content/task/navigation.js) 翻页、切换栏目。
+3. [pages/list.js](../src/entrypoints/assistant.content/pages/list.js) 读取页面和文章地址。后台的 [commands/list.js](../src/entrypoints/background/commands/list.js) 校验地址、任务和并发上限，先保存文章编号，再创建后台标签页。浏览器明确拒绝创建时撤销这次记录。
+4. [pages/detail.js](../src/entrypoints/assistant.content/pages/detail.js) 向 [commands/detail.js](../src/entrypoints/background/commands/detail.js) 认领详情页。后台在关闭前再次核对文档和标签页状态。激活、移窗、固定或发声会触发接管，插件保留该页。
+5. [session.ts](../src/entrypoints/background/session.ts) 串行处理认领、结算和清理，列表通过 `status` 获取统计。积分任务由 [commands/points.js](../src/entrypoints/background/commands/points.js) 找到同窗口的积分页，交给 [pages/points.js](../src/entrypoints/assistant.content/pages/points.js) 查询和 [goals.js](../src/entrypoints/assistant.content/task/goals.js) 计算。慢查询等待已有写入完成，查询期间仍可处理接管事件。
 
 ## 挂起、刷新和重启
 
-[storage.js](../src/background/storage.js) 负责存储键和读写范围，[storage-records.d.ts](../src/background/storage-records.d.ts) 描述记录类型。[progress.js](../src/background/progress.js) 负责进度、历史与账号隔离。
+[storage.ts](../src/entrypoints/background/storage.ts) 负责存储键和读写范围，[types/storage.ts](../src/types/storage.ts) 描述记录类型。[progress.ts](../src/entrypoints/background/progress.ts) 负责进度、历史与账号隔离。
 
 | 事件 | 恢复依据 | 预期结果 |
 | --- | --- | --- |
@@ -33,7 +33,7 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 | 浏览器重启 | `chrome.storage.local` 中按账号和列表摘要匹配的进度 | 已暂停的任务保持暂停。失联的文章算作未确认，保留去重记录。 |
 | 未识别账号 | 当前标签页的会话存储 | 仅保留本标签页内的进度和历史，关闭后无法跨会话恢复。 |
 
-[task/recovery.js](../src/content/task/recovery.js) 在继续前定位原栏目和页码，等待页面稳定并核对文章列表。定位失败时暂停。积分任务保留原始基线，恢复后重新查分，跨日时暂停。历史最多保留 100 条，清空历史不会删除正在进行的任务。
+[task/recovery.js](../src/entrypoints/assistant.content/task/recovery.js) 在继续前定位原栏目和页码，等待页面稳定并核对文章列表。定位失败时暂停。积分任务保留原始基线，恢复后重新查分，跨日时暂停。历史最多保留 100 条，清空历史不会删除正在进行的任务。
 
 持久化记录保留进度所需的文章编号。账号、列表地址与文章列表用摘要匹配。原始账号、文章标题、详情链接和浏览器文档 ID 不写入本地持久化记录。
 

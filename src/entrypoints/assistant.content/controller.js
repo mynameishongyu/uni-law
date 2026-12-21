@@ -1,4 +1,4 @@
-import { platform } from '../shared/platform.js';
+import { platform } from '../../utils/platform.ts';
 import { createRuntime } from './runtime.js';
 import { createList } from './pages/list.js';
 import { createDetail } from './pages/detail.js';

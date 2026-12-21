@@ -1,23 +1,25 @@
-/** @param {typeof chrome} api */
-export function createSession(api, storage) {
+import type { Storage } from './storage.ts';
+import type { Job } from '../../types/storage.ts';
+
+export function createSession(api: typeof chrome, storage: Storage) {
   // 每个列表文档只拥有自己的任务和后台页。会话存储可跨 service worker 休眠保留。
   const { store, jobKey, childKey, get, put, entries, active, write } = storage;
 
   // 创建、认领、回收和统计串行提交，避免新页先于所有权记录到达或重复结算。
-  let tail = Promise.resolve();
-  function ordered(fn) {
+  let tail: Promise<unknown> = Promise.resolve();
+  function ordered<T>(fn: () => Promise<T>) {
     const result = tail.then(fn);
     tail = result.catch(error => console.warn('[UniLaw]', error.message));
     return result;
   }
-  async function children(owner) {
+  async function children(owner: number) {
     return (await entries('child:')).filter(([, rec]) => rec.owner === owner);
   }
-  async function stop(owner) {
+  async function stop(owner: number) {
     const keys = (await children(owner)).map(([key]) => key);
     await store.remove([jobKey(owner), ...keys]);
   }
-  async function settle(id, reason) {
+  async function settle(id: number, reason: string) {
     const key = childKey(id),
       rec = await get(key);
     if (!rec) return;
@@ -39,10 +41,10 @@ export function createSession(api, storage) {
     }
   }
   // 慢查询只等当前写入完成，不阻塞后续的用户接管和任务清理。
-  const afterWrites = fn => tail.then(fn);
+  const afterWrites = <T>(fn: () => Promise<T>) => tail.then(fn);
 
   // 列表是唯一开关。每次操作前询问原文档，切换栏目、暂停或列表消失时不再执行。
-  async function gate(owner, job, score = false) {
+  async function gate(owner: number, job: Job, score = false) {
     try {
       const mode = await api.tabs.sendMessage(
         owner,
@@ -58,3 +60,5 @@ export function createSession(api, storage) {
 
   return { ordered, afterWrites, children, stop, settle, gate };
 }
+
+export type Session = ReturnType<typeof createSession>;

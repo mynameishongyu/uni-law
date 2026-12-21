@@ -1,5 +1,5 @@
 // 键前缀决定存储值的类型。这里只声明后台读写的数据，不向运行时注入代码。
-interface StorageRecords {
+export interface StorageRecords {
   [key: `job:${string}`]: {
     scope: string
     route: string
@@ -36,6 +36,12 @@ interface StorageRecords {
     goal: object | null
     mode: 'running' | 'paused'
     page: string
+    reason: string
+    column: string
+    columnLabel?: string
+    place?: { section: string, label: string, key: string }
+    restoring: boolean
+    updated?: number
     interruptedAt?: number
   } | null
   [key: `history:${string}`]: {
@@ -48,3 +54,7 @@ interface StorageRecords {
     missed: number
   }[]
 }
+
+export type Job = StorageRecords['job:'];
+export type SavedProgress = NonNullable<StorageRecords['progress:']>;
+export type HistoryRow = StorageRecords['history:'][number];

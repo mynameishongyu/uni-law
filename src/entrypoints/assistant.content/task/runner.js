@@ -1,4 +1,4 @@
-import { platform } from '../../shared/platform.js';
+import { platform } from '../../../utils/platform.ts';
 import { goals } from './goals.js';
 import { createNavigation } from './navigation.js';
 import { createStep } from './step.js';

@@ -1,4 +1,4 @@
-import { goals } from '../task/goals.js';
+import { goals } from './task/goals.js';
 
 // 纯计算，面板文字、读屏摘要和折叠状态共用同一份任务快照。
 const types = { delta: '本次新增', total: '当日总分', range: '区间总分' };

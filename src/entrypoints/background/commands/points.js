@@ -1,4 +1,4 @@
-import { platform } from '../../shared/platform.js';
+import { platform } from '../../../utils/platform.ts';
 
 /** @param {typeof chrome} api */
 export function createScoreTabs(api, storage, session) {

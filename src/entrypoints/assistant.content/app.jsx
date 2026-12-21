@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Icon, Owl } from './Icon.jsx';
-import { History } from './History.jsx';
-import { Progress, TaskSummary } from './Progress.jsx';
-import { Settings } from './Settings.jsx';
+import { Icon, Owl } from './components/Icon.jsx';
+import { History } from './components/History.jsx';
+import { Progress, TaskSummary } from './components/Progress.jsx';
+import { Settings } from './components/Settings.jsx';
 
 export function Panel({ manifest, actions, view, connection, initialSettings }) {
   const [folded, setFolded] = useState(false);

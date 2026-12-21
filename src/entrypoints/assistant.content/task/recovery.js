@@ -1,4 +1,4 @@
-import { platform } from '../../shared/platform.js';
+import { platform } from '../../../utils/platform.ts';
 import { goals } from './goals.js';
 
 export function createRecovery(list) {

@@ -1,12 +1,12 @@
 'use strict';
 
 const { afterEach } = require('node:test');
-const { platform, MATCH } = require('../../src/shared/platform.js');
-const { startContent, createPageServices } = require('../../src/content/main.js');
-const { startWorker } = require('../../src/background/worker.js');
-const { goals } = require('../../src/content/task/goals.js');
-const { createRunner } = require('../../src/content/task/runner.js');
-const { createNavigation } = require('../../src/content/task/navigation.js');
+const { platform, MATCH } = require('../../src/utils/platform.ts');
+const { startContent, createPageServices } = require('../../src/entrypoints/assistant.content/controller.js');
+const { startWorker } = require('../../src/entrypoints/background/worker.ts');
+const { goals } = require('../../src/entrypoints/assistant.content/task/goals.js');
+const { createRunner } = require('../../src/entrypoints/assistant.content/task/runner.js');
+const { createNavigation } = require('../../src/entrypoints/assistant.content/task/navigation.js');
 const appBase = new URL('.', MATCH).href;
 
 // 每个测试文件由 node:test 隔离。用例结束后归还当前进程的浏览器全局对象。

@@ -1,5 +1,15 @@
+import { defineContentScript } from 'wxt/utils/define-content-script';
+import { MATCH } from '../utils/platform.ts';
+
+export default defineContentScript({
+  matches: [MATCH],
+  world: 'MAIN',
+  runAt: 'document_start',
+  main: installCapture,
+});
+
 // 仅解析本次标题点击。优先读取真实链接，事件型标题兼容异步 window.open。
-export function installCapture() {
+function installCapture() {
   const list = '#/publicityPage/more/';
   const detail = '#/publicity/operationsManagement/review/index?';
   const attr = 'data-uni-law-destination';
@@ -11,7 +21,8 @@ export function installCapture() {
     if (!h.matches('.publicity-more-right-cart-list-header')) return;
     busy = true;
     const original = window.open;
-    let result = '', count = 0, ended = false, clicking = false, timer;
+    let result = '', count = 0, ended = false, clicking = false;
+    let timer: number;
     function finish() {
       if (ended) return;
       ended = true;
@@ -25,7 +36,7 @@ export function installCapture() {
       if (count === 1 && result && route === location.href) h.setAttribute(attr, result);
       h.dispatchEvent(new Event('uni-law:resolved'));
     }
-    function target(raw) {
+    function target(raw: unknown) {
       try {
         const u = new URL(String(raw), document.baseURI);
         if (u.origin === location.origin && u.pathname === '/web/' && u.hash.startsWith(detail))
@@ -33,24 +44,24 @@ export function installCapture() {
       } catch { /* 无效链接交由列表暂停并提示 */ }
       return '';
     }
-    function take(url) {
+    function take(url: string) {
       count++;
       result = url;
       queueMicrotask(finish);
     }
-    function capture(...args) {
+    function capture(...args: Parameters<typeof window.open>) {
       const url = target(args[0]);
       // 异步等待期间，无关窗口仍按页面原有逻辑打开。
       if (ended || (!clicking && !url)) return original.apply(window, args);
       take(url);
       return null;
     }
-    function userClick(e) {
+    function userClick(e: MouseEvent) {
       if (e.isTrusted) finish();
     }
-    function intercept(e) {
-      if (!h.contains(e.target)) return;
-      const a = e.target.closest?.('a[href]');
+    function intercept(e: MouseEvent) {
+      if (!(e.target instanceof Element) || !h.contains(e.target)) return;
+      const a = e.target.closest<HTMLAnchorElement>('a[href]');
       if (a) { e.preventDefault(); take(target(a.href)); }
     }
     const link = h.closest('a[href]') || h.querySelector('a[href]');
@@ -62,7 +73,7 @@ export function installCapture() {
       window.addEventListener('click', userClick, true);
       window.addEventListener('pagehide', finish);
       h.addEventListener('uni-law:cancel', finish);
-      timer = setTimeout(finish, 800);
+      timer = window.setTimeout(finish, 800);
       clicking = true;
       (h.querySelector('span') || h).click();
       clicking = false;

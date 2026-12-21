@@ -1,7 +1,7 @@
 import { createRoot } from 'react-dom/client';
-import { Panel } from './Panel.jsx';
+import { Panel } from './app.jsx';
 import { panelView } from './view-model.js';
-import styles from './panel.css?inline';
+import styles from '../../assets/styles/panel.css?inline';
 
 const defaults = { target: '', kind: 'delta', multi: false, includeRead: true };
 

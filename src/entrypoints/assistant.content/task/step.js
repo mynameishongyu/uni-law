@@ -1,4 +1,4 @@
-import { platform } from '../../shared/platform.js';
+import { platform } from '../../../utils/platform.ts';
 import { goals } from './goals.js';
 
 // 单次推进只负责在当前快照上决定下一步。异步回执需区分任务归属和本轮是否仍在运行。

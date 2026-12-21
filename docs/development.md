@@ -32,14 +32,14 @@ pnpm dev
 | --- | --- |
 | 扩展名称、权限、图标和版本 | [wxt.config.ts](../wxt.config.ts)、[public/icons](../public/icons/) 和 [package.json](../package.json) |
 | 注入环境、加载时机和后台入口 | [entrypoints](../src/entrypoints/) |
-| 域名、页面路由、文章编号和并发上限 | [shared/platform.js](../src/shared/platform.js) |
-| 网页主环境中的标题点击与链接捕获 | [page/capture.js](../src/page/capture.js) |
-| 页面入口、账号识别和消息通信 | [content/main.js](../src/content/main.js) 和 [runtime.js](../src/content/runtime.js) |
-| 列表、详情与积分页的网页控件 | [content/pages](../src/content/pages/) |
-| 任务启动与暂停、派发、积分和恢复 | [content/task](../src/content/task/) |
-| React 面板、表单和历史弹窗 | [Panel.jsx](../src/content/panel/Panel.jsx)、[Settings.jsx](../src/content/panel/Settings.jsx) 和 [History.jsx](../src/content/panel/History.jsx) |
-| 后台消息分发与三类命令 | [background/worker.js](../src/background/worker.js) 和 [commands](../src/background/commands/) |
-| 会话、持久化与历史归档 | [session.js](../src/background/session.js)、[storage.js](../src/background/storage.js) 和 [progress.js](../src/background/progress.js) |
+| 域名、页面路由、文章编号和并发上限 | [utils/platform.ts](../src/utils/platform.ts) |
+| 网页主环境中的标题点击与链接捕获 | [capture.content.ts](../src/entrypoints/capture.content.ts) |
+| 页面入口、账号识别和消息通信 | [controller.js](../src/entrypoints/assistant.content/controller.js) 和 [runtime.js](../src/entrypoints/assistant.content/runtime.js) |
+| 列表、详情与积分页的网页控件 | [assistant.content/pages](../src/entrypoints/assistant.content/pages/) |
+| 任务启动与暂停、派发、积分和恢复 | [assistant.content/task](../src/entrypoints/assistant.content/task/) |
+| React 面板、表单和历史弹窗 | [app.jsx](../src/entrypoints/assistant.content/app.jsx)、[Settings.jsx](../src/entrypoints/assistant.content/components/Settings.jsx) 和 [History.jsx](../src/entrypoints/assistant.content/components/History.jsx) |
+| 后台消息分发与三类命令 | [background/worker.ts](../src/entrypoints/background/worker.ts) 和 [commands](../src/entrypoints/background/commands/) |
+| 会话、持久化与历史归档 | [session.ts](../src/entrypoints/background/session.ts)、[storage.ts](../src/entrypoints/background/storage.ts) 和 [progress.ts](../src/entrypoints/background/progress.ts) |
 
 新增脚本前请查看[架构说明](architecture.md)，核对运行环境、模块依赖和恢复流程。新增选项时，检查暂停、继续和切换栏目后能否保留本次选择。
 

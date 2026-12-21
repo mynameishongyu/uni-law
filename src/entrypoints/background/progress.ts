@@ -1,13 +1,16 @@
-import { platform } from '../shared/platform.js';
+import type { Job, SavedProgress } from '../../types/storage.ts';
+import type { Storage } from './storage.ts';
+import type { Session } from './session.ts';
+import { platform } from '../../utils/platform.ts';
 
 // 只在后台的串行写队列中调用。持久化任务与历史分键，运行时的标签归属仅存本次会话。
-export function createProgress(storage, session) {
+export function createProgress(storage: Storage, session: Session) {
   const { fingerprint } = platform;
   const { children, stop } = session;
   const { store, area, get, put, entries, jobKey, clientKey, historyKey, activeKey, active, write } = storage;
 
   // 不落盘页面链接、姓名、文章标题、DOM 或积分页文档 ID。
-  async function save(job, data, initial = false) {
+  async function save(job: Job, data: Omit<SavedProgress, 'schema' | 'run' | 'route' | 'seen' | 'confirmed' | 'missed'>, initial = false) {
     const previous = initial ? null : await active(job);
     if (!initial && !previous) return false;
     const next = {
@@ -17,6 +20,8 @@ export function createProgress(storage, session) {
       signature: data.restoring ? previous.signature : await fingerprint(data.signature),
       seen: previous?.seen || [],
       schema: 1,
+      confirmed: job.confirmed,
+      missed: job.missed,
     };
     await write(job, next);
     if (next.mode === 'paused' && previous?.mode !== 'paused') {
@@ -26,7 +31,7 @@ export function createProgress(storage, session) {
   }
 
   // 先记文章编号，再创建标签页。即使原文档在回执前消失，恢复后也不会再派发这一篇。
-  async function reserve(job, article) {
+  async function reserve(job: Job, article: string) {
     const state = await active(job);
     if (!state || state.seen.includes(article)) return false;
     state.seen.push(article);
@@ -37,7 +42,7 @@ export function createProgress(storage, session) {
     };
   }
 
-  async function log(job, state, status, reason, terminal = false) {
+  async function log(job: Job, state: SavedProgress, status: string, reason: string, terminal = false) {
     const key = historyKey(job.scope);
     const rows = (await get(key, area(job.scope))) || [];
     const row = {
@@ -60,7 +65,7 @@ export function createProgress(storage, session) {
     }
   }
 
-  async function interrupted(id) {
+  async function interrupted(id: number) {
     const job = await get(jobKey(id));
     const state = job && (await active(job));
     if (!state || state.mode !== 'running' || state.interruptedAt) return;
@@ -68,19 +73,19 @@ export function createProgress(storage, session) {
     await write(job, state);
   }
 
-  async function end(job, status, reason) {
+  async function end(job: Job, status: string, reason: string) {
     const state = await active(job);
     if (!state) return;
     job.missed = state.seen.length - job.confirmed;
     await log(job, state, status, reason, true);
   }
 
-  async function client(sender) {
+  async function client(sender: chrome.runtime.MessageSender) {
     const record = await get(clientKey(sender.tab.id));
     return record?.document === sender.documentId ? record : null;
   }
 
-  async function history(msg, sender) {
+  async function history(msg: { kind: string; scope?: string; confirmed?: boolean }, sender: chrome.runtime.MessageSender) {
     const owner = await client(sender);
     if (!owner) return false;
     const { scope } = owner,
@@ -93,7 +98,7 @@ export function createProgress(storage, session) {
     return { scope, rows: (await get(key, area(scope))) || [] };
   }
 
-  async function disconnect(id) {
+  async function disconnect(id: number) {
     const owner = await get(clientKey(id));
     await store.remove(clientKey(id));
     if (owner?.scope.startsWith('tab:')) {
@@ -104,7 +109,7 @@ export function createProgress(storage, session) {
   }
 
   // 匹配原文档的标签，或在浏览器重启后接管没有活动所有者的进度。其他列表不能抢占。
-  async function connect(msg, sender) {
+  async function connect(msg: { account: string; discarded?: boolean }, sender: chrome.runtime.MessageSender) {
     const { id, windowId } = sender.tab;
     const scope = msg.account ? 'account:' + (await fingerprint(msg.account)) : 'tab:' + id;
     const route = await fingerprint(sender.url);

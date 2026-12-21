@@ -1,13 +1,12 @@
-import { createStorage } from './storage.js';
-import { createSession } from './session.js';
-import { createProgress } from './progress.js';
+import { createStorage } from './storage.ts';
+import { createSession } from './session.ts';
+import { createProgress } from './progress.ts';
 import { createListCommand } from './commands/list.js';
 import { createDetailCommand } from './commands/detail.js';
 import { createScoreTabs } from './commands/points.js';
 
 // 在启动事件中同步注册所有监听器，唤醒时从会话存储取得原任务。
-/** @param {typeof chrome} api */
-export function startWorker(api) {
+export function startWorker(api: typeof chrome) {
   const storage = createStorage(api);
   const session = createSession(api, storage);
   const progress = createProgress(storage, session);
@@ -18,7 +17,7 @@ export function startWorker(api) {
   const { ordered, afterWrites, settle } = session;
   const { scoreSource, readScore } = scoreTabs;
 
-  const takeover = id => ordered(() => settle(id, '已转为手动管理'));
+  const takeover = (id: number) => ordered(() => settle(id, '已转为手动管理'));
   api.tabs.onActivated.addListener(({ tabId }) => {
     void takeover(tabId);
   });
@@ -42,7 +41,7 @@ export function startWorker(api) {
     });
   });
 
-  async function handle(msg, sender) {
+  async function handle(msg: { kind: string }, sender: chrome.runtime.MessageSender) {
     if (!sender.tab || sender.frameId !== 0 || sender.id !== api.runtime.id || !sender.documentId)
       return false;
     if (msg.kind === 'connect' && sender.documentLifecycle && sender.documentLifecycle !== 'active') return false;

@@ -2,7 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { goals } = require('../../src/content/task/goals.js');
+const { goals } = require('../../src/entrypoints/assistant.content/task/goals.js');
 
 function setup(kind = 'delta') {
   const goal = goals.newGoal('25', kind);
