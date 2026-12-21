@@ -36,4 +36,4 @@
 
 ## 怎样反馈问题？
 
-[提交缺陷](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时请注明扩展版本、Chrome 版本和复现步骤。请先移除姓名、账号、内部文章标题、链接及凭据。涉及安全或隐私的问题请改用[私密报告](../SECURITY.md)。
+[提交缺陷](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时请注明扩展版本、Chrome 版本和复现步骤。请先移除姓名、账号、内部文章标题、链接及凭据。
