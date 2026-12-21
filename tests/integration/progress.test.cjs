@@ -59,7 +59,8 @@ test('回收后转交原任务和在途详情，拒绝旧文档写入，不重�
   assert.equal(stats.pending, 0);
   assert.equal(stats.missed, 1);
   assert.equal(await send(open, reload), false);
-  const stored = JSON.stringify(await local.get(null));
+  assert.deepEqual(await local.get(null), {});
+  const stored = JSON.stringify([await env.db.progress.toArray(), await env.db.history.toArray()]);
   for (const text of ['article-title', 'sample-user', 'https://', '测试文章', 'documentId'])
     assert(!stored.includes(text));
   const log = await send(request('history'), reload);
@@ -74,7 +75,7 @@ test('暂停跨浏览器会话保留，失联文章只记一次未确认，换�
   await env.send(open, sender);
   const paused = { ...state, mode: 'paused', reason: '手动暂停' };
   await env.send(request('checkpoint', { state: paused }), sender);
-  const { send } = worker(env.local);
+  const { send } = worker(env);
   assert.equal((await send({ ...connect, account: 'other' }, reload)).saved, undefined);
   assert.equal((await send(request('history'), reload)).rows.length, 0);
   assert.equal((await send(connect, { ...reload, url: sender.url + '&filter=changed' })).saved, undefined);
@@ -83,7 +84,7 @@ test('暂停跨浏览器会话保留，失联文章只记一次未确认，换�
   assert.equal(data.saved.includeRead, false);
   assert.equal(data.stats.missed, 1);
   assert.equal(data.stats.pending, 0);
-  assert.equal((await worker(env.local).send(connect, reload)).stats.missed, 1);
+  assert.equal((await worker(env).send(connect, reload)).stats.missed, 1);
 });
 
 test('清空必须确认且限定账号，保留进度，停止后只有历史不会再次恢复', async () => {
@@ -104,7 +105,7 @@ test('清空必须确认且限定账号，保留进度，停止后只有历史�
   assert.equal(await send(request('end', { reason: '手动停止' }), sender), true);
   assert.equal((await send(connect, reload)).saved, undefined);
   assert.equal((await history()).rows[0].reason, '手动停止');
-  assert.equal((await worker(env.local).send(connect, reload)).saved, undefined);
+  assert.equal((await worker(env).send(connect, reload)).saved, undefined);
 });
 
 test('其他标签不能接管运行中任务；未识别账号的进度不共享或写入本地磁盘', async () => {
@@ -119,7 +120,24 @@ test('其他标签不能接管运行中任务；未识别账号的进度不共�
   const msg = { ...connect, account: '' };
   assert.equal((await anonymous.send(msg, second)).saved, undefined);
   assert.equal((await anonymous.send(msg, reload)).saved.cursor, 1);
+  assert.equal((await anonymous.send(request('history'), reload)).rows.length, 1);
+  const restarted = worker(anonymous);
+  assert.equal((await restarted.send(msg, reload)).saved, undefined);
+  assert.deepEqual((await restarted.send(request('history'), reload)).rows, []);
   assert.deepEqual(await anonymous.local.get(null), {});
+  assert.deepEqual(await anonymous.indexedDB.databases(), []);
+});
+
+test('切换栏目只更新原任务，重启后只能通过新的列表地址找回进度', async () => {
+  const env = worker();
+  await start(env);
+  const moved = { ...sender, url: sender.url + '&column=next' };
+  const checkpoint = { ...state, page: '1', mode: 'paused', column: '新栏目' };
+  assert.equal(await env.send(request('checkpoint', { state: checkpoint }), moved), true);
+  assert.equal(await env.db.progress.count(), 1);
+  const next = worker(env);
+  assert.equal((await next.send(connect, sender)).saved, undefined);
+  assert.equal((await next.send(connect, moved)).saved.column, '新栏目');
 });
 
 test('暂停后清空历史再刷新，不新增中断记录，账号加载迟到也保留进度', async () => {
@@ -204,10 +222,10 @@ test('历史保留最近 100 条，按账号清空后另一个账号仍可查看
 test('回收时间取自后台事件，恢复后仍可见原时间和页码', async () => {
   const env = worker();
   await start(env);
-  const { send, listeners, local } = env;
+  const { send, listeners, db } = env;
   listeners.updated(sender.tab.id, { discarded: true });
   await send(request('status'), sender);
-  const row = Object.entries(await local.get(null)).find(([key]) => key.startsWith('progress:'))[1];
+  const [{ state: row }] = await db.progress.toArray();
   assert.ok(row.interruptedAt > 0);
   const data = await send({ ...connect, discarded: true }, reload);
   assert.equal(data.saved.interruptedAt, undefined);
@@ -294,8 +312,8 @@ test('后台休眠后重新加载脚本，原详情页仍能认领并且只结�
   const env = worker();
   await start(env);
   assert.equal(await env.send(open, sender), true);
-  // 同一浏览器会话保留两份存储，丢弃 worker 的全部内存和监听器。
-  const { send, tabs, listeners } = worker(env.local, env.session);
+  // 同一浏览器会话保留 IndexedDB 和会话存储，丢弃 worker 的全部内存和监听器。
+  const { send, tabs, listeners } = worker(env, env.session);
   const detail = { ...sender, tab: { id: 21, windowId: 2 }, documentId: 'detail', url: open.url };
   const closed = [];
   tabs.get = async () => ({ ...detail.tab, url: open.url, active: false });
@@ -312,5 +330,5 @@ test('后台休眠后重新加载脚本，原详情页仍能认领并且只结�
   assert.equal(stats.pending, 0);
   assert.equal(stats.confirmed, 1);
   assert.equal(stats.missed, 0);
-  assert.equal((await worker(env.local).send(connect, reload)).stats.confirmed, 1);
+  assert.equal((await worker(env).send(connect, reload)).stats.confirmed, 1);
 });

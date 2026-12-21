@@ -13,13 +13,29 @@ test('浏览器重启后保留暂停进度，定位原页，未收到回执的�
       await until('打开详情页', () => opened.length === 1);
       await panel.press('暂停自动化');
       await panel.expectText('已暂停');
-      // 关闭整个浏览器前确认后台已将检查点写入本地存储。
+      // 直接从扩展的 IndexedDB 读取已提交的进度，避免只验证面板内存。
       const worker = page.context().serviceWorkers().find(w => w.url().startsWith('chrome-extension://'));
-      await until('保存第 2 页进度', () => worker.evaluate(async () => {
-        const records = await chrome.storage.local.get(null);
-        return Object.entries(records).some(([key, value]) => key.startsWith('progress:') &&
-          value.mode === 'paused' && value.page === '2' && value.cursor === 1 && value.seen[0] === 'post-2');
+      await until('Dexie 保存第 2 页进度和暂停历史', () => worker.evaluate(async () => {
+        function read(request) {
+          return new Promise((resolve, reject) => {
+            request.onsuccess = () => resolve(request.result);
+            request.onerror = () => reject(request.error);
+          });
+        }
+        const db = await read(indexedDB.open('UniLaw'));
+        try {
+          const tx = db.transaction(['progress', 'history']);
+          const [tasks, history] = await Promise.all([
+            read(tx.objectStore('progress').getAll()), read(tx.objectStore('history').getAll()),
+          ]);
+          const state = tasks[0]?.state;
+          return state?.mode === 'paused' && state.page === '2' && state.cursor === 1 &&
+            state.seen[0] === 'post-2' && history[0]?.row.status === '已暂停';
+        } finally {
+          db.close();
+        }
       }));
+      assert.deepEqual(await worker.evaluate(() => chrome.storage.local.get(null)), {});
     });
 
     await runBrowser('after-restart', async (page, panel, opened) => {

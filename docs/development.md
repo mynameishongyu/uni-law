@@ -40,7 +40,8 @@ pnpm dev
 | React 面板、表单和历史弹窗 | [app.tsx](../src/entrypoints/assistant.content/app.tsx)、[settings.tsx](../src/entrypoints/assistant.content/components/settings.tsx) 和 [history.tsx](../src/entrypoints/assistant.content/components/history.tsx) |
 | shadcn/ui 组件、主题和页面样式隔离 | [components/ui](../src/components/ui/)、[theme.css](../src/assets/styles/theme.css) 和 [panel.css](../src/assets/styles/panel.css) |
 | 后台消息分发与三类命令 | [background/worker.ts](../src/entrypoints/background/worker.ts) 和 [commands](../src/entrypoints/background/commands/) |
-| 会话、持久化与历史归档 | [session.ts](../src/entrypoints/background/session.ts)、[storage.ts](../src/entrypoints/background/storage.ts) 和 [progress.ts](../src/entrypoints/background/progress.ts) |
+| 会话、存储范围和历史归档 | [session.ts](../src/entrypoints/background/session.ts)、[storage.ts](../src/entrypoints/background/storage.ts) 和 [progress.ts](../src/entrypoints/background/progress.ts) |
+| Dexie 表结构、索引和旧数据迁移 | [database.ts](../src/entrypoints/background/database.ts) 和 [存储测试](../tests/integration/storage.test.cjs) |
 
 新增脚本前请查看[架构说明](architecture.md)，核对运行环境、模块依赖和恢复流程。新增选项时，检查暂停、继续和切换栏目后能否保留本次选择。
 

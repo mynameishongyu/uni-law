@@ -3,11 +3,11 @@ import type { Storage } from './storage.ts';
 import type { Session } from './session.ts';
 import { platform } from '../../utils/platform.ts';
 
-// 只在后台的串行写队列中调用。持久化任务与历史分键，运行时的标签归属仅存本次会话。
+// 只在后台的串行写队列中调用。持久化任务与历史分表，运行时的标签归属仅存本次会话。
 export function createProgress(storage: Storage, session: Session) {
   const { fingerprint } = platform;
   const { children, stop } = session;
-  const { store, area, get, put, entries, jobKey, clientKey, historyKey, activeKey, active, write } = storage;
+  const { store, get, put, entries, jobKey, clientKey, historyKey, active, write, findProgress, readHistory, clearHistory } = storage;
 
   // 不落盘页面链接、姓名、文章标题、DOM 或积分页文档 ID。
   async function save(job: Job, data: Omit<SavedProgress, 'schema' | 'run' | 'route' | 'seen' | 'confirmed' | 'missed'>, initial = false) {
@@ -23,10 +23,8 @@ export function createProgress(storage: Storage, session: Session) {
       confirmed: job.confirmed,
       missed: job.missed,
     };
-    await write(job, next);
-    if (next.mode === 'paused' && previous?.mode !== 'paused') {
-      await log(job, next, '已暂停', next.reason);
-    }
+    const paused = next.mode === 'paused' && previous?.mode !== 'paused';
+    await write(job, next, paused ? historyRow(job, next, '已暂停', next.reason) : undefined);
     return true;
   }
 
@@ -42,10 +40,8 @@ export function createProgress(storage: Storage, session: Session) {
     };
   }
 
-  async function log(job: Job, state: SavedProgress, status: string, reason: string, terminal = false) {
-    const key = historyKey(job.scope);
-    const rows = (await get(key, area(job.scope))) || [];
-    const row = {
+  function historyRow(job: Job, state: SavedProgress, status: string, reason: string) {
+    return {
       at: (status === '中断' && state.interruptedAt) || Date.now(),
       page: state.page,
       column: state.place?.label || state.columnLabel || state.column,
@@ -54,15 +50,6 @@ export function createProgress(storage: Storage, session: Session) {
       confirmed: job.confirmed,
       missed: job.missed,
     };
-    const update = { [key]: [row, ...rows].slice(0, 100) };
-    // 与归档一起注销进度，防止后台在两次写入间休眠后误恢复。
-    if (terminal) update[activeKey(job)] = null;
-    try {
-      await area(job.scope).set(update);
-    } finally {
-      // 即使历史写入失败，也不能把已主动停止的任务留作下次恢复。
-      if (terminal) await area(job.scope).remove(activeKey(job));
-    }
   }
 
   async function interrupted(id: number) {
@@ -77,7 +64,7 @@ export function createProgress(storage: Storage, session: Session) {
     const state = await active(job);
     if (!state) return;
     job.missed = state.seen.length - job.confirmed;
-    await log(job, state, status, reason, true);
+    await write(job, state, historyRow(job, state, status, reason), true);
   }
 
   async function client(sender: chrome.runtime.MessageSender) {
@@ -88,14 +75,13 @@ export function createProgress(storage: Storage, session: Session) {
   async function history(msg: { kind: string; scope?: string; confirmed?: boolean }, sender: chrome.runtime.MessageSender) {
     const owner = await client(sender);
     if (!owner) return false;
-    const { scope } = owner,
-      key = historyKey(scope);
+    const { scope } = owner;
     if (msg.kind === 'clear-history') {
       if (msg.confirmed !== true || msg.scope !== scope) return false;
-      await area(scope).remove(key);
+      await clearHistory(scope);
       return true;
     }
-    return { scope, rows: (await get(key, area(scope))) || [] };
+    return { scope, rows: await readHistory(scope) };
   }
 
   async function disconnect(id: number) {
@@ -131,9 +117,7 @@ export function createProgress(storage: Storage, session: Session) {
     const offline = { temporary: !msg.account };
     if (otherJobs.some(job => job.scope === scope && job.route === route))
       return { ...offline, blocked: '此列表在其他标签页有任务，请回到原标签页。' };
-    const saved = warm
-      ? previous
-      : (await entries(`progress:${scope}:`, area(scope))).find(([, state]) => state?.route === route)?.[1];
+    const saved = warm ? previous : await findProgress(scope, route);
     if (!saved) return offline;
     if (saved.schema !== 1 || !Array.isArray(saved.seen) || !Array.isArray(saved.visited))
       return { ...offline, blocked: '任务进度格式异常，无法安全恢复。' };
@@ -158,9 +142,9 @@ export function createProgress(storage: Storage, session: Session) {
       job.records.unshift('中断前有 ' + (missed - saved.missed) + ' 篇未收到回执，已跳过。');
     const cause = msg.discarded ? '浏览器回收了列表标签页' : warm ? '列表页面重新加载' : '重新打开列表';
     await put(jobKey(id), job);
-    if (saved.mode === 'running') await log(job, saved, '中断', cause + '，已载入保存的进度。');
+    const row = saved.mode === 'running' ? historyRow(job, saved, '中断', cause + '，已载入保存的进度。') : undefined;
     delete saved.interruptedAt;
-    await write(job, saved);
+    await write(job, saved, row);
     return { ...offline, saved, stats: { pending, confirmed, missed, records: job.records } };
   }
 

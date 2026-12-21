@@ -6,8 +6,7 @@ import { createDetailCommand } from './commands/detail.js';
 import { createScoreTabs } from './commands/points.js';
 
 // 在启动事件中同步注册所有监听器，唤醒时从会话存储取得原任务。
-export function startWorker(api: typeof chrome) {
-  const storage = createStorage(api);
+export function startWorker(api: typeof chrome, storage = createStorage(api)) {
   const session = createSession(api, storage);
   const progress = createProgress(storage, session);
   const listCommand = createListCommand(api, storage, session, progress);

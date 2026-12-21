@@ -1,6 +1,9 @@
 'use strict';
 
 const { afterEach } = require('node:test');
+const { IDBFactory, IDBKeyRange } = require('fake-indexeddb');
+const { createDatabase } = require('../../src/entrypoints/background/database.ts');
+const { createStorage } = require('../../src/entrypoints/background/storage.ts');
 const { platform, MATCH } = require('../../src/utils/platform.ts');
 const { startContent, createPageServices } = require('../../src/entrypoints/assistant.content/controller.js');
 const { startWorker } = require('../../src/entrypoints/background/worker.ts');
@@ -11,12 +14,15 @@ const appBase = new URL('.', MATCH).href;
 
 // 每个测试文件由 node:test 隔离。用例结束后归还当前进程的浏览器全局对象。
 const globals = new Map();
+const databases = new Set();
 function provide(name, value) {
   if (!globals.has(name)) globals.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
   Object.defineProperty(globalThis, name, { configurable: true, value });
 }
 
 afterEach(() => {
+  for (const db of databases) db.close();
+  databases.clear();
   for (const [name, descriptor] of globals) {
     if (descriptor) Object.defineProperty(globalThis, name, descriptor);
     else delete globalThis[name];
@@ -80,7 +86,7 @@ function memoryStorage() {
   };
 }
 
-function worker(local = memoryStorage(), session = memoryStorage()) {
+function worker({ local = memoryStorage(), indexedDB = new IDBFactory() } = {}, session = memoryStorage()) {
   const listeners = {};
   const event = name => ({
     addListener: fn => {
@@ -94,9 +100,11 @@ function worker(local = memoryStorage(), session = memoryStorage()) {
     onRemoved: event('removed'),
   };
   const chrome = { runtime: { id: 'test', onMessage: event('request') }, storage: { session, local }, tabs };
-  startWorker(chrome);
+  const db = createDatabase(local, { indexedDB, IDBKeyRange });
+  databases.add(db);
+  startWorker(chrome, createStorage(chrome, db));
   const send = (msg, sender) => new Promise(resolve => listeners.request(msg, sender, resolve));
-  return { app: { platform }, tabs, listeners, send, local, session };
+  return { app: { platform }, tabs, listeners, send, db, indexedDB, local, session };
 }
 
 module.exports = { appBase, content, worker };

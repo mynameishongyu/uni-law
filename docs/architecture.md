@@ -24,17 +24,23 @@ UniLaw 是一个 Chrome Manifest V3 扩展。WXT 读取 [wxt.config.ts](../wxt.c
 
 ## 挂起、刷新和重启
 
-[storage.ts](../src/entrypoints/background/storage.ts) 负责存储键和读写范围，[types/storage.ts](../src/types/storage.ts) 描述记录类型。[progress.ts](../src/entrypoints/background/progress.ts) 负责进度、历史与账号隔离。
+[storage.ts](../src/entrypoints/background/storage.ts) 按账号状态选择存储位置。[database.ts](../src/entrypoints/background/database.ts) 用 [Dexie](https://dexie.org/docs/Tutorial/Getting-started) 管理扩展自己的 IndexedDB，只有后台会打开数据库。[progress.ts](../src/entrypoints/background/progress.ts) 负责进度、历史与账号隔离，[types/storage.ts](../src/types/storage.ts) 描述记录类型。
 
 | 事件 | 恢复依据 | 预期结果 |
 | --- | --- | --- |
 | 后台被挂起再唤醒 | `chrome.storage.session` 中的任务、列表文档和标签页归属 | 新 worker 可继续处理原详情页的回执。 |
 | 列表刷新或被浏览器回收 | 同账号、同列表的任务和当前会话的在途记录 | 新文档接管，旧文档不能再更新进度。 |
-| 浏览器重启 | `chrome.storage.local` 中按账号和列表摘要匹配的进度 | 已暂停的任务保持暂停。失联的文章算作未确认，保留去重记录。 |
+| 浏览器重启 | Dexie 的 `progress` 表中按账号和列表摘要匹配的进度 | 已暂停的任务保持暂停。失联的文章算作未确认，保留去重记录。 |
 | 未识别账号 | 当前标签页的会话存储 | 仅保留本标签页内的进度和历史，关闭后无法跨会话恢复。 |
 
 [task/recovery.js](../src/entrypoints/assistant.content/task/recovery.js) 在继续前定位原栏目和页码，等待页面稳定并核对文章列表。定位失败时暂停。积分任务保留原始基线，恢复后重新查分，跨日时暂停。历史最多保留 100 条，清空历史不会删除正在进行的任务。
 
 持久化记录保留进度所需的文章编号。账号、列表地址与文章列表用摘要匹配。原始账号、文章标题、详情链接和浏览器文档 ID 不写入本地持久化记录。
+
+### 数据库与旧版升级
+
+- `progress` 以账号和任务编号为主键，另建账号与列表摘要的联合索引。任务翻页或切换栏目时更新同一条记录。
+- `history` 按账号查询，按自增编号倒序保留最近 100 条。暂停、恢复和结束时，进度与对应的历史记录在同一事务内提交。主动停止时若归档失败，后台会单独尝试删除进度，避免误恢复。
+- 升级后首次打开数据库时，后台从 `chrome.storage.local` 导入旧版账号进度和历史，并在同一事务内把待清理的键记入 `migrations` 表。提交后才删除旧键。若清理中断，下次只重试删除，避免重新导入已经清空的历史。
 
 相关文档见[开发指南](development.md)和[测试指南](testing.md)。
