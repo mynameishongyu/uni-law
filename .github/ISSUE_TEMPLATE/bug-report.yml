@@ -1,0 +1,36 @@
+name: Bug report
+description: Report an error or unexpected behavior in the UniLaw Chrome extension.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting, search [existing issues](https://github.com/mynameishongyu/uni-law/issues?q=is%3Aissue).
+        This issue will be public. Remove account details, internal article titles and URLs, cookies, and credentials from text, screenshots, and logs.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe what you saw and what you expected.
+      placeholder: I paused a task and clicked Resume. The panel still showed Paused.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Include the starting page, article filters, and points target if relevant.
+      placeholder: |
+        1. Open the article list on page 2.
+        2. Start a task, then pause it.
+        3. Click Resume and check the panel.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional information
+      description: Include your Chrome and extension versions, operating system, and any redacted screenshots or panel messages.
+    validations:
+      required: false
