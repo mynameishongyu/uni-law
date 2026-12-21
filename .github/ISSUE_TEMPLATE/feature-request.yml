@@ -1,0 +1,33 @@
+name: Feature request
+description: Suggest a feature or improvement for UniLaw.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before submitting, search [existing issues](https://github.com/mynameishongyu/uni-law/issues?q=is%3Aissue).
+        This issue will be public. Remove account details, internal article titles and URLs, cookies, and credentials from text, screenshots, and logs.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem are you trying to solve?
+      description: Describe what you want to accomplish and what makes it difficult today.
+      placeholder: I run the same check every week and have to enter my article filters each time.
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: Suggested improvement
+      description: Describe the behavior or outcome you would like.
+      placeholder: Let me save my preferred filters and review them before starting the next task.
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional information
+      description: Include other approaches you tried, examples, or redacted screenshots.
+    validations:
+      required: false
