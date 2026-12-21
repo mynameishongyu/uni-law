@@ -1,3 +1,4 @@
+import {sendToPage} from '../../protocol';
 import type { Storage } from './storage.ts';
 import type { Job } from '../../types/storage.ts';
 
@@ -29,7 +30,7 @@ export function createSession(api: typeof chrome, storage: Storage) {
     };
     if (!(await ready())) return false;
     try {
-      const present = await api.tabs.sendMessage(id, { kind: 'list-presence' }, { frameId: 0 });
+      const present = await sendToPage(api,id, { kind: 'list-presence' }, { frameId: 0 });
       return present === false;
     } catch (error) {
       // 空白页和站外页面不会加载内容脚本。其他通信错误保守地保留占用。
@@ -63,7 +64,7 @@ export function createSession(api: typeof chrome, storage: Storage) {
   // 列表是唯一开关。每次操作前询问原文档，切换栏目、暂停或列表消失时不再执行。
   async function gate(owner: number, job: Job, score = false) {
     try {
-      const mode = await api.tabs.sendMessage(
+      const mode = await sendToPage(api,
         owner,
         { kind: 'authorize', run: job.run, score },
         { documentId: job.document }

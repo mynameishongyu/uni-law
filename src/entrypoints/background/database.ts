@@ -1,3 +1,5 @@
+import {safeParse,array} from 'valibot';
+import {historySchema,readSaved} from '../../types/archive';
 import { Dexie, type DexieOptions, type Table } from 'dexie';
 import type { HistoryRow, SavedProgress } from '../../types/storage.ts';
 
@@ -36,13 +38,16 @@ async function migrateLegacy(db: Database, local: typeof chrome.storage.local) {
         if (progress) {
           // 旧版归档曾在删除前写入 null。
           if (value !== null) {
-            const state = value as SavedProgress;
-            if (state?.run !== progress[2] || typeof state.route !== 'string') continue;
+            const state = readSaved(value);
+            if (!state || state.run !== progress[2] || !progress[1]) continue;
             await db.progress.add({ scope: progress[1], state });
           }
-        } else if (history && Array.isArray(value)) {
-          const rows = value.slice(0, historyLimit).reverse();
-          await db.history.bulkAdd(rows.map(row => ({ scope: history[1], row })));
+        } else if (history?.[1]) {
+          const scope=history[1];
+          const parsed=safeParse(array(historySchema),value);
+          if(!parsed.success) continue;
+          const rows = parsed.output.slice(0, historyLimit).reverse();
+          await db.history.bulkAdd(rows.map(row => ({ scope, row })));
         } else continue;
         keys.push(key);
       }

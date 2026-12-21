@@ -94,5 +94,5 @@ test('手动翻页时停止原任务，即使平台阻止点击事件冒泡也�
   await panel.expectText('手动切换了页码，原任务已停止。');
   await expect(page.locator('.ant-pagination-item-active')).toHaveText('2');
   expect(opened).toHaveLength(1);
-  expect(opened[0].isClosed()).toBe(false);
+  expect(opened[0]!.isClosed()).toBe(false);
 });

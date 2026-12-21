@@ -1,3 +1,5 @@
+import {readSaved} from '../../types/archive';
+import type {Sender, ConnectionResult} from '../../protocol';
 import type { CheckpointResult, Job, ProgressSnapshot, SavedProgress } from '../../types/storage.ts';
 import type { Storage } from './storage.ts';
 import type { Session } from './session.ts';
@@ -44,7 +46,7 @@ export function createProgress(storage: Storage, session: Session) {
       route: job.route,
       signature: data.restoring && previous ? previous.signature : await fingerprint(data.signature),
       seen: previous?.seen || [],
-      schema: 1,
+      schema: 1 as const,
       confirmed: job.confirmed,
       missed: job.missed,
     };
@@ -110,12 +112,12 @@ export function createProgress(storage: Storage, session: Session) {
     await write(job, state, historyRow(job, state, status, reason), true);
   }
 
-  async function client(sender: chrome.runtime.MessageSender) {
+  async function client(sender: Sender) {
     const record = await get(clientKey(sender.tab.id));
     return record?.document === sender.documentId ? record : null;
   }
 
-  async function history(msg: { kind: string; scope?: string; confirmed?: boolean }, sender: chrome.runtime.MessageSender) {
+  async function history(msg: { kind: string; scope?: string; confirmed?: boolean }, sender: Sender) {
     const owner = await client(sender);
     if (!owner) return false;
     const { scope } = owner;
@@ -138,7 +140,7 @@ export function createProgress(storage: Storage, session: Session) {
   }
 
   // 匹配原文档的标签，或在浏览器重启后接管没有活动所有者的进度。其他列表不能抢占。
-  async function connect(msg: { account: string; discarded?: boolean }, sender: chrome.runtime.MessageSender) {
+  async function connect(msg: { account: string; discarded?: boolean }, sender: Sender): Promise<ConnectionResult> {
     const { id, windowId } = sender.tab;
     const scope = msg.account ? 'account:' + (await fingerprint(msg.account)) : 'tab:' + id;
     const route = await fingerprint(sender.url);
@@ -147,7 +149,7 @@ export function createProgress(storage: Storage, session: Session) {
     if (!msg.account && old?.scope?.startsWith('account:'))
       return { blocked: '正在等待原任务的账号信息，请确认已登录。' };
     const previous = old?.scope === scope ? await active(old) : null;
-    const warm = previous?.route === route;
+    const warm = !!old && previous?.route === route;
     if (old && !warm) {
       // 重新连接到不同的列表不是主动停止，保留原列表的进度。
       await interrupted(id);
@@ -156,11 +158,12 @@ export function createProgress(storage: Storage, session: Session) {
     if (msg.account && (await get(clientKey(id)))?.scope.startsWith('tab:')) await disconnect(id);
     await put(clientKey(id), { scope, document: sender.documentId });
     const offline = { temporary: !msg.account };
-    const saved = warm ? previous : await findProgress(scope, route);
+    const source = warm ? previous : await findProgress(scope, route);
+    const saved = readSaved(source);
     const blocked = await conflict(id, scope, route, windowId, !!saved?.goal);
     if (blocked) return { ...offline, blocked };
-    if (!saved) return offline;
-    if (saved.schema !== 1 || !Array.isArray(saved.seen) || !Array.isArray(saved.visited))
+    if (!source) return offline;
+    if (!saved || saved.route !== route)
       return { ...offline, blocked: '任务进度格式异常，无法安全恢复。' };
     const pending = warm ? (await children(id)).length : 0;
     const confirmed = warm ? old.confirmed : saved.confirmed;
@@ -189,3 +192,5 @@ export function createProgress(storage: Storage, session: Session) {
 
   return { save, checkpoint, reserve, end, interrupted, connect, client, history, disconnect, destination };
 }
+
+export type Progress = ReturnType<typeof createProgress>;

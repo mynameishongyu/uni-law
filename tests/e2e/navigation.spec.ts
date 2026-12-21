@@ -8,7 +8,7 @@ const conflict = '此列表在其他标签页有任务';
 
 async function openColumns(original: Page, hash: string) {
   const page = await original.context().newPage();
-  const url = original.url().split('#')[0];
+  const url = original.url().split('#')[0]!;
   await page.route(url, handler => handler.fulfill({
     path: join(import.meta.dirname, '../fixtures/columns.html'),
     contentType: 'text/html; charset=utf-8',

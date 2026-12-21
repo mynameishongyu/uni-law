@@ -1,9 +1,10 @@
 import { expect, test, vi } from 'vitest';
-import { goals } from '@/entrypoints/assistant.content/task/goals.js';
+import { goals } from '@/entrypoints/assistant.content/task/goals';
 
-function setup(kind = 'delta') {
+function setup(kind:import('@/types/storage').Goal['kind'] = 'delta') {
   const goal = goals.newGoal('25', kind);
-  const score = (total, start = goal.date) => ({
+  if(!goal || 'error' in goal) throw new Error('无效的测试目标');
+  const score = (total:number, start = goal.date) => ({
     total,
     date: goal.date,
     range: { start, end: goal.date },
@@ -14,9 +15,9 @@ function setup(kind = 'delta') {
 test('空目标不限制积分，允许千分位，拒绝非法目标', () => {
   const { goals } = setup();
   expect(goals.newGoal(' ', 'delta')).toBeNull();
-  expect(goals.newGoal('30，000', 'range').target).toBe(30000);
+  expect(goals.newGoal('30，000', 'range')).toMatchObject({target:30000});
   for (const value of ['0', '-10', '1.2', '1,00', '9007199254740992']) {
-    expect(goals.newGoal(value, 'delta').error).toBeTruthy();
+    expect(goals.newGoal(value, 'delta')).toHaveProperty('error');
   }
 });
 

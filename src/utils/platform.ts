@@ -12,7 +12,7 @@ const isList = (url: URL) => inApp(url) && url.hash.startsWith(LIST);
 function detailId(url: URL) {
   if (!inApp(url) || !url.hash.startsWith(DETAIL + 'index?')) return '';
   const ids = new URLSearchParams(url.hash.slice(url.hash.indexOf('?') + 1)).getAll('articleId');
-  return ids.length === 1 ? ids[0].trim() : '';
+  return ids.length === 1 ? ids[0]!.trim() : '';
 }
 
 async function fingerprint(value: string) {

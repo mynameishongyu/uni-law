@@ -1,12 +1,15 @@
+import type { Storage } from '../storage';
+import type { Session } from '../session';
+import type { Command, Sender } from '../../../protocol';
+import {sendToPage} from '../../../protocol';
 import { platform } from '../../../utils/platform.ts';
 
-/** @param {typeof chrome} api */
-export function createDetailCommand(api, storage, session) {
+export function createDetailCommand(api:typeof chrome, storage:Storage, session:Session) {
   const { detailId } = platform;
   const { childKey, jobKey, get, put } = storage;
   const { gate, settle } = session;
 
-  function safeTab(tab, rec) {
+  function safeTab(tab:chrome.tabs.Tab, rec:import('../../../types/storage').Child) {
     return (
       tab &&
       !tab.active &&
@@ -17,7 +20,7 @@ export function createDetailCommand(api, storage, session) {
     );
   }
 
-  async function detailCommand(msg, sender) {
+  async function detailCommand(msg:Command<"release"|"claim"|"close"|"check">, sender:Sender) {
     const id = sender.tab.id,
       key = childKey(id),
       rec = await get(key);
@@ -59,7 +62,7 @@ export function createDetailCommand(api, storage, session) {
     }
     if (mode === 'paused' || msg.kind === 'check') return mode;
     if (msg.kind !== 'close') return false;
-    const confirmed = await api.tabs.sendMessage(
+    const confirmed = await sendToPage(api,
       id,
       { kind: 'confirm-close', url: rec.url },
       { documentId: rec.document }

@@ -1,6 +1,7 @@
-export function listSnapshot(list: unknown[]) {
+import type { Snapshot } from '@/entrypoints/assistant.content/pages/list';
+export function listSnapshot(list: unknown[]):Snapshot {
   return {
-    list, firstRow: undefined, bar: null, arrow: null, page: '1', column: 'A', columnLabel: 'A', selected: '',
+    list:list as HTMLElement[], firstRow:undefined,bar:null,arrow:undefined, page: '1', column: 'A', columnLabel: 'A', selected: '',
     empty: !list.length, signature: 'articles', valid: true, readFlags: list.map(() => false), count: 0,
   };
 }

@@ -48,3 +48,11 @@ export type Reply<K extends keyof ToBackground> = ToBackground[K][1] | false;
 export type RequestBackground = <K extends keyof ToBackground>(
   kind: K, ...args: ToBackground[K][0] extends undefined ? [] : [ToBackground[K][0]]
 ) => Promise<Reply<K>>;
+
+export type Sender = { tab: {id:number;windowId:number}; documentId:string;url:string };
+export type ListMessage = Command<'start'|'checkpoint'|'open'|'end'|'connect'|'status'|'history'|'clear-history'>;
+
+export function sendToPage<K extends keyof ToPage>(api:typeof chrome, tabId:number,
+  msg:Extract<PageMessage,{kind:K}> & {kind:K}, target:{documentId:string}|{frameId:0}):Promise<ToPage[K][1]> {
+  return api.tabs.sendMessage(tabId,msg,target);
+}

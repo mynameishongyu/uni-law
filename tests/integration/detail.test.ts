@@ -12,7 +12,7 @@ function detailPage(liked = false) {
   const request = vi.fn(async (kind: string): Promise<boolean | 'running' | 'waiting'> => kind === 'check' ? 'running' : true);
   const button = { classList: { contains: () => liked }, click };
   const detail = createDetail({
-    account, request, text: () => '点赞', shown: () => [button],
+    account, request:request as unknown as import('@/protocol').RequestBackground, text: () => '点赞', shown: () => [button as unknown as HTMLElement],
     disabled: () => false, spinning: () => false,
   });
   async function tick(ms = 1000) {

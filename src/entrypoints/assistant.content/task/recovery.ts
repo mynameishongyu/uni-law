@@ -1,15 +1,21 @@
+import type {Column,ProgressSnapshot} from '@/types/storage';
+import type {Restored} from '@/protocol';
+import type {Task,Hooks} from './types';
+import type {List,Snapshot} from '../pages/list';
+import type {RunningGoal} from './goals';
+import type {createNavigation} from './navigation';
 import { platform } from '../../../utils/platform.ts';
-import { goals } from './goals.js';
+import { goals } from './goals';
 
-export function createRecovery(list) {
+export function createRecovery(list:List) {
 
   // 只传输可重建进度的字段。派发和回执由后台记账，页面无权把它们回滚。
-  const place = value => value && { section: value.section, label: value.label, key: value.key };
-  function pack(t) {
+  const place = (value?:Column|null) => value && { section: value.section, label: value.label, key: value.key };
+  function pack(t:Task):ProgressSnapshot {
     const g = t.goal;
     return {
       day: t.day,
-      mode: t.mode,
+      mode: t.mode === 'paused' ? 'paused' : 'running',
       interruptedAt: t.interruptedAt,
       // 面板提示可能含文章标题，不能从提示文本反推落盘内容。
       reason: t.mode === 'paused' ? t.pauseReason || '任务已暂停。' : '',
@@ -32,17 +38,17 @@ export function createRecovery(list) {
     };
   }
 
-  function restore({ saved, stats }, account) {
+  function restore({ saved, stats }:Restored, account:string):Task {
     const expired = saved.day !== goals.today();
     const paused = saved.mode === 'paused' || expired;
-    const goal = saved.goal && { ...saved.goal, check: 'resume', after: 0, checkedAt: 0 };
+    const goal:RunningGoal|null = saved.goal && { ...saved.goal, check: 'resume', after: 0, checkedAt: 0 };
     const page = '第 ' + (saved.flippingTo || saved.page) + ' 页';
     let hint = '正在恢复' + page;
     if (paused) hint = saved.reason || '进度保留在' + page + '。点击继续任务以核对列表。';
     if (expired)
       hint = goal ? '已跨日，请停止任务并重新核对积分日期。' : '已跨日，确认后可从' + page + '继续。';
     return {
-      ...saved,
+      ...saved,ready:0,waitRead:0,nextQuery:0,
       url: location.href,
       account,
       registered: true,
@@ -63,17 +69,18 @@ export function createRecovery(list) {
   }
 
   // 重新进入列表常回到第 1 页。先核对栏目，再尝试定位原页，内容匹配后才解除操作锁。
-  async function locate(t, s, nav, current, pause) {
+  async function locate(t:Task, s:Snapshot, nav:ReturnType<typeof createNavigation>, current:()=>boolean, pause:Hooks['pause']) {
     const r = t.position,
       now = Date.now();
+    if(r.kind!=='locate') return;
     const target = t.flippingTo || t.page;
     const fail = () => pause(t, '无法确认原栏目第 ' + target + ' 页，请核对栏目、页码和文章后继续。');
-    const destination = t.movingTo && t.movingTo.key === s.selected;
+    const destination = t.movingTo?.key === s.selected ? t.movingTo : undefined;
     const ready = destination
       ? s.valid &&
         s.page === '1' &&
         (!t.column || s.column) &&
-        list.matchesBreadcrumb(t.movingTo.section, t.movingTo.label)
+        list.matchesBreadcrumb(destination.section, destination.label)
       : !nav.incomplete(t, s) && !nav.changedColumn(t, s);
     if (!ready) {
       r.stable = 0;

@@ -1,5 +1,5 @@
 import type { Goal } from '../../types/storage.ts';
-import { goals } from './task/goals.js';
+import { goals } from './task/goals';
 
 export type Settings = {
   target: string;
@@ -16,14 +16,14 @@ export type PanelTask = {
   cursor: number;
   size: number;
   stats: Stats;
-  goal?: Goal;
+  goal?: Goal|null;
   includeRead: boolean;
   multi: boolean;
   reached?: boolean;
   hint: string;
   saveMessage?: string;
   visited: Set<string>;
-  place?: { section: string; label: string };
+  place?: { section: string; label: string }|null;
 };
 export type Snapshot = {
   page: string;
@@ -47,16 +47,17 @@ function goalView(g: Goal) {
     ready = g.base !== null,
     limit = fmt(g.target);
   const gap = !ready ? '等待起始分数' : remaining ? '还差 ' + fmt(remaining) + ' 分' : '已达标';
-  const when = ready && g.range.start !== g.date ? g.range.start + ' 至 ' + g.date : g.date;
-  const totals = ready ? '起始 ' + fmt(g.base) + ' 分 · 当前 ' + fmt(g.total) + ' 分' : '';
+  const start = g.range?.start ?? g.date;
+  const when = ready && start !== g.date ? start + ' 至 ' + g.date : g.date;
+  const totals = g.base!==null && g.total!==null ? '起始 ' + fmt(g.base) + ' 分 · 当前 ' + fmt(g.total) + ' 分' : '';
   const scoreText = ready
     ? type + ' ' + fmt(progress) + ' / ' + limit + ' 分 · ' + gap + '\n' + when + '\n' + totals
     : type + '目标 ' + limit + ' 分 · ' + gap;
   const short = (date: string) => date.slice(5).replace('-', '/');
   const period =
-    !ready || g.range.start === g.date || g.range.start.slice(0, 4) !== g.date.slice(0, 4)
+    !ready || start === g.date || start.slice(0, 4) !== g.date.slice(0, 4)
       ? when
-      : short(g.range.start) + ' – ' + short(g.date);
+      : short(start) + ' – ' + short(g.date);
   return {
     scoreText,
     caption: type,
@@ -134,7 +135,7 @@ const buttons = {
 } as const;
 
 export function panelView(s: Snapshot, { task: t, notice, inputError }: TaskState, connection: Connection) {
-  const mode = t?.mode || 'idle';
+  const mode:import("@/task/state").Mode = t?.mode || 'idle';
   const action = mode === 'running' || mode === 'paused' ? mode : '';
   const { left, label, summary, hint } = taskSummary(s, t, connection, notice);
   const warn = t ? Boolean(t.stats.missed || t.mode === 'paused' || t.reached === false) : Boolean(notice);
@@ -156,13 +157,13 @@ export function panelView(s: Snapshot, { task: t, notice, inputError }: TaskStat
   const order = t?.place && '第 ' + t.visited.size + ' 个栏目';
   const context = t?.goal || t?.place
     ? {
-        text: t.goal ? position : t.place.section,
+        text: t.goal ? position : t.place?.section,
         title: t.place ? order + ' · ' + t.place.section + ' › ' + position : position,
         detail: t.goal ? '已读 ' + s.count + '/' + n : order,
       }
     : null;
   return {
-    mode,
+    mode: mode as import("@/task/state").Mode,
     button: buttons[mode],
     disabled: (!action && !s.valid) || Boolean(!t && connection && !connection.ready),
     inputError: !t && inputError,

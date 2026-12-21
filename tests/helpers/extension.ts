@@ -1,3 +1,15 @@
+import type { Context } from '@/entrypoints/assistant.content/controller';
+import type { Render,Hooks } from '@/entrypoints/assistant.content/task/types';
+import type {RequestBackground,ToBackground} from '@/protocol';
+import type {ProgressSnapshot} from '@/types/storage';
+
+export const checkpoint:ProgressSnapshot={
+ day:'2026-01-01',page:'1',cursor:0,size:1,paged:false,visited:[],mode:'running',
+ includeRead:true,multi:false,selected:'',column:'',signature:'mock',reason:'',restoring:false,goal:null,
+};
+
+// 测试桩只实现当前用例需要的消息，业务代码仍受完整协议约束。
+export const stubRequest=(fn:(kind:keyof ToBackground,data?:object)=>Promise<unknown>)=>fn as RequestBackground;
 import { onTestFinished, vi } from 'vitest';
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { fakeBrowser } from 'wxt/testing/fake-browser';
@@ -28,7 +40,7 @@ export function content(hash = '#/other', createPanel: PanelFactory = () => {
       id: fakeBrowser.runtime.id,
       getManifest: () => ({ name: 'UniLaw' }),
       onMessage: {
-        addListener: fn => { events.message = fn; },
+        addListener: (fn:Listener) => { events.message = fn; },
         removeListener: () => { delete events.message; },
       },
       sendMessage: async () => false,
@@ -36,14 +48,14 @@ export function content(hash = '#/other', createPanel: PanelFactory = () => {
   });
   const ctx = {
     isInvalid: false,
-    addEventListener: (_target, name, fn) => { events[name] = fn; },
-    onInvalidated: fn => {
+    addEventListener: (_target:EventTarget, name:string, fn:Listener) => { events[name] = fn; },
+    onInvalidated: (fn:()=>void) => {
       events.dispose = () => {
         ctx.isInvalid = true;
         fn();
       };
     },
-    setInterval: fn => { events.tick = fn; },
+    setInterval: (fn:Listener) => { events.tick = fn; },
     setTimeout,
   };
   const services = createPageServices();
@@ -51,10 +63,14 @@ export function content(hash = '#/other', createPanel: PanelFactory = () => {
     ...services,
     platform,
     goals,
-    createRunner: hooks => createRunner(services, hooks),
-    createNavigation: hooks => createNavigation(services, hooks),
+    createRunner: (hooks:Render) => createRunner(services, hooks),
+    createNavigation: (hooks:Partial<Hooks>) => createNavigation(services, {
+      stop:vi.fn(),pause:vi.fn(),finish:vi.fn(),...hooks,
+    }),
   };
-  startContent(ctx, createPanel, services);
+  startContent(ctx as unknown as Context, () => ({
+    reset:vi.fn(),restore:vi.fn(), ...createPanel()
+  }), services);
   return { app, events, url };
 }
 
@@ -97,6 +113,6 @@ export function worker({ local = memoryStorage(), indexedDB = new IDBFactory() }
   const db = createDatabase(api.storage.local, { indexedDB, IDBKeyRange });
   onTestFinished(() => db.close());
   startWorker(api, createStorage(api, db));
-  const send = (msg: object, sender: object) => new Promise<any>(resolve => listeners.request(msg, sender, resolve));
+  const send = (msg: object, sender: object) => new Promise<any>(resolve => listeners.request!(msg, sender, resolve));
   return { app: { platform }, tabs, listeners, send, db, indexedDB, local, session };
 }

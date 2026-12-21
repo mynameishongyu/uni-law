@@ -5,7 +5,7 @@ import { createPoints } from '@/entrypoints/assistant.content/pages/points';
 import { platform } from '@/utils/platform';
 
 const day = '2026-01-10';
-const options = { kind: 'total', range: { start: day, end: day }, scope: null };
+const options = { kind: 'total' as const, range: { start: day, end: day }, scope: null };
 const summary = (score: string) => '2026年1月10日 至 2026年1月10日 全部积分 ' + score + ' 分';
 
 beforeEach(() => {
@@ -31,14 +31,14 @@ function query() {
   // jsdom 没有布局，模拟页中的所有元素都可见。
   const points = createPoints({
     ...createRuntime(),
-    shown: (selector: string) => Array.from(document.querySelectorAll(selector)),
+    shown: (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(selector)),
   });
   return points.queryScore(options);
 }
 
 test('积分查询等待最后一次更新稳定，正确读取千分位', async () => {
   const result = query();
-  const box = document.querySelector('.warning');
+  const box = document.querySelector('.warning')!;
   box.textContent = summary('999');
   await vi.advanceTimersByTimeAsync(600);
   box.textContent = summary('1,002');
@@ -48,7 +48,7 @@ test('积分查询等待最后一次更新稳定，正确读取千分位', async
 
 test('积分没有新增但列表已刷新时，允许按原分数结算', async () => {
   const result = query();
-  document.querySelector('table').createTBody();
+  document.querySelector('table')!.createTBody();
   await vi.advanceTimersByTimeAsync(1200);
   expect(await result).toEqual({ date: day, total: 990, range: options.range });
 });
@@ -61,8 +61,8 @@ test('没有刷新证据时等待查询超时，旧数字不能当作本次回�
 
 test('积分查询期间切换账号，放弃本次结果', async () => {
   const result = query();
-  document.querySelector('main').dataset.currentUserId = 'other';
-  document.querySelector('.warning').textContent = summary('2,000');
+  document.querySelector('main')!.dataset.currentUserId = 'other';
+  document.querySelector('.warning')!.textContent = summary('2,000');
   await vi.advanceTimersByTimeAsync(200);
   expect(await result).toEqual({ error: expect.stringContaining('账号或日期已变化') });
 });

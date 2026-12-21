@@ -1,13 +1,16 @@
+import type { Storage } from '../storage';
+import type { Session } from '../session';
+import type { Command, Sender } from '../../../protocol';
+import {sendToPage} from '../../../protocol';
 import { platform } from '../../../utils/platform.ts';
 
-/** @param {typeof chrome} api */
-export function createScoreTabs(api, storage, session) {
+export function createScoreTabs(api:typeof chrome, storage:Storage, session:Session) {
   const { inApp, isList, POINTS } = platform;
   const { store, get, put, entries, jobKey, pointsKey } = storage;
   const { gate } = session;
 
   // 积分页只登记自身标签和文档，不需要读取浏览器里的其他网页。
-  async function scoreSource(msg, sender) {
+  async function scoreSource(msg:Command<"points-ready"|"points-leave">, sender:Sender) {
     const url = new URL(sender.url),
       key = pointsKey(sender.tab.id);
     if (msg.kind === 'points-leave') {
@@ -18,7 +21,7 @@ export function createScoreTabs(api, storage, session) {
     await put(key, { id: sender.tab.id, document: sender.documentId });
     return true;
   }
-  async function readScore(msg, sender) {
+  async function readScore(msg:Command<'score'>, sender:Sender) {
     const { id, windowId } = sender.tab;
     const job = await get(jobKey(id));
     if (
@@ -52,7 +55,7 @@ export function createScoreTabs(api, storage, session) {
       return { error: '同一窗口未找到积分页，请打开“我的积分”后继续。' };
     }
     if (sources.length > 1) return { error: '同一窗口有多个积分页，请只保留本次使用的一个，再继续。' };
-    const source = sources[0];
+    const source = sources[0]!;
     if (msg.opening && msg.opening !== source.id) return { error: '积分页已变化，请核对后继续。' };
     if (msg.tabId && msg.tabId !== source.id) return { error: '积分页已更换，请核对账号和日期，再继续。' };
     if (source.discarded) {
@@ -60,13 +63,13 @@ export function createScoreTabs(api, storage, session) {
       return { waiting: true, opening: source.id, reloading: true };
     }
     try {
-      const result = await api.tabs.sendMessage(
+      const result = await sendToPage(api,
         source.id,
         { kind: 'query-points', mode: msg.mode, range: msg.range, scope: job.scope },
         { documentId: source.document }
       );
-      if (result?.waiting) return { waiting: true };
-      if (result?.error) return { error: result.error };
+      if ('waiting' in result) return { waiting: true };
+      if ('error' in result) return { error: result.error };
       if (result) return { date: result.date, total: result.total, range: result.range, tabId: source.id };
     } catch {
       /* 异步查询期间刷新或离开积分页 */

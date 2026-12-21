@@ -1,16 +1,21 @@
+import type {Runtime} from '../runtime';
+import type {ToPage,Range} from '@/protocol';
+import type {Goal} from '@/types/storage';
+type Query = {kind:Goal['kind']; range?:Range|null; scope?:string|null};
+type Result = ToPage['query-points'][1];
 import { platform } from '../../../utils/platform.ts';
-import { goals } from '../task/goals.js';
+import { goals } from '../task/goals';
 
-export function createPoints(runtime) {
+export function createPoints(runtime:Runtime) {
   const { POINTS } = platform;
   const { compact, disabled, shown, spinning, text, typing } = runtime;
   const { today, equalRange } = goals;
 
-  const dayOf = date =>
+  const dayOf = (date:string) =>
     date
       ?.match(/\d+/g)
       ?.map(n => n.padStart(2, '0'))
-      .join('-');
+      .join('-') ?? '';
   const scoreArea = '.work-points-content';
   const summary = scoreArea + ' .warning-box .warning';
   function rangeNow() {
@@ -20,9 +25,9 @@ export function createPoints(runtime) {
       /^(\d{4}年\d{1,2}月\d{1,2}日)\s*[-–至]\s*(\d{4}年\d{1,2}月\d{1,2}日)\s*全部积分\s*(\d+|\d{1,3}(?:,\d{3})+)\s*分$/
     );
     if (!m) return null;
-    const total = Number(m[3].replaceAll(',', '')),
-      start = dayOf(m[1]),
-      end = dayOf(m[2]);
+    const total = Number(m[3]!.replaceAll(',', '')),
+      start = dayOf(m[1]!),
+      end = dayOf(m[2]!);
     if (!Number.isSafeInteger(total) || start > end) return null;
     return { start, end, total };
   }
@@ -30,14 +35,16 @@ export function createPoints(runtime) {
     const dates = shown(scoreArea + ' .ant-picker-range input');
     const type = shown(scoreArea + ' form .ant-select-selection-item');
     if (dates.length !== 2 || type.length !== 1 || compact(type[0]) !== '全部积分') return null;
-    return { start: dates[0].value, end: dates[1].value };
+    const [from,to]=dates;
+    if (!(from instanceof HTMLInputElement && to instanceof HTMLInputElement)) return null;
+    return {start:from.value,end:to.value};
   }
   const onPoints = () => location.hash.split('?')[0] === POINTS;
   const filterHelp = '请在“我的积分”选择截至今天的区间和“全部积分”，查询后继续。';
 
   // 看见一次查询结果更新后才允许推进。未更新的旧数字不能作本次回执。
   let querying = false;
-  async function queryScore({ kind, range, scope }) {
+  async function queryScore({ kind, range, scope }:Query):Promise<Result> {
     if (!onPoints()) return { error: '积分页已离开，请检查后继续。' };
     if (querying || spinning() || !shown(scoreArea).length) return { waiting: true };
     if (typing() && document.hasFocus()) return { error: '积分页正在编辑，待页面稳定后继续。' };
@@ -48,14 +55,15 @@ export function createPoints(runtime) {
         return { error: '积分页账号不一致，已暂停。' };
     }
     const day = today(),
-      selectedRange = filters();
+      currentRange = filters();
     if (
-      !selectedRange ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(selectedRange.start) ||
-      selectedRange.start > day ||
-      selectedRange.end !== day
+      !currentRange ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(currentRange.start) ||
+      currentRange.start > day ||
+      currentRange.end !== day
     )
       return { error: filterHelp };
+    const selectedRange = currentRange;
     if (kind === 'total' && selectedRange.start !== day)
       return { error: '当日总分需要将起止日期都设为今天，请调整后继续。' };
     if (range && !equalRange(range, selectedRange))
@@ -64,12 +72,12 @@ export function createPoints(runtime) {
     if (buttons.length !== 1) return { error: '未找到可用的积分查询按钮。' };
     querying = true;
     try {
-      const btn = buttons[0],
+      const btn = buttons[0]!,
         before = rangeNow();
       const waiting = () => spinning() || disabled(btn) || btn.classList.contains('ant-btn-loading');
-      return await new Promise(resolve => {
-        let timer,
-          timeout,
+      return await new Promise<Result>(resolve => {
+        let timer:ReturnType<typeof setTimeout>,
+          timeout:ReturnType<typeof setTimeout>,
           updated = false,
           stableSince = 0,
           last = '',
@@ -94,7 +102,7 @@ export function createPoints(runtime) {
             stableSince = 0;
           }
         });
-        function finish(result) {
+        function finish(result:Result) {
           if (finished) return;
           finished = true;
           observer.disconnect();
@@ -121,7 +129,7 @@ export function createPoints(runtime) {
             if (updated) {
               if (!stableSince) stableSince = Date.now();
               if (Date.now() - stableSince >= 800) {
-                if (!equalRange(score, selectedRange) || !equalRange(filters(), selectedRange))
+                if (!score || !equalRange(score, selectedRange) || !equalRange(filters(), selectedRange))
                   return finish({ error: '积分筛选条件和结果不一致，请重新查询后继续。' });
                 return finish({ date: day, total: score.total, range: selectedRange });
               }

@@ -2,15 +2,13 @@
   "extends": "./.wxt/tsconfig.json",
   "compilerOptions": {
     "paths": { "@/*": ["./src/*"] },
-    "allowJs": true,
-    "checkJs": true,
     "noEmit": true,
-    "strict": false,
+    "strict": true,
     "target": "ES2022",
     "jsx": "react-jsx",
     "types": ["chrome", "node", "vite/client"],
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["src", "tests", "wxt.config.ts", "vitest.config.ts", "playwright.config.ts"]
+  "include": ["src", "tests", "scripts", "wxt.config.ts", "vitest.config.ts", "playwright.config.ts"]
 }

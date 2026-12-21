@@ -1,11 +1,12 @@
 import { expect, type Page } from '@playwright/test';
 
-export async function until<T>(message: string, check: () => T | Promise<T>): Promise<T> {
-  let value: T;
+export async function until<T>(message: string, check: () => T | Promise<T>): Promise<NonNullable<T>> {
+  let value:T|undefined;
   await expect.poll(async () => {
     value = await check();
     return Boolean(value);
   }, { message }).toBe(true);
+  if(value==null) throw new Error(message);
   return value;
 }
 
@@ -28,6 +29,7 @@ export async function createPanel(page: Page, log: string[]) {
     async measure(role: string, name?: string) {
       const node = await find(role, name);
       const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: node.backendDOMNodeId });
+      if(!object.objectId) throw new Error('控件已失效');
       try {
         const { result, exceptionDetails } = await cdp.send('Runtime.callFunctionOn', {
           objectId: object.objectId,

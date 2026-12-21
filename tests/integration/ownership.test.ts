@@ -1,3 +1,4 @@
+import {checkpoint as defaults,stubRequest} from '../helpers/extension';
 import { expect, test, vi } from 'vitest';
 import { appBase, content, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
@@ -9,6 +10,7 @@ const tab = (id: number, hash = first) => ({
 });
 const connect = { kind: 'connect', account: 'sample' };
 const state = {
+  ...defaults,
   page: '1', cursor: 0, signature: 'article', visited: [], mode: 'running', column: '甲',
 };
 const start = { kind: 'start', state, run: 'first' };
@@ -61,7 +63,7 @@ test('切栏撞上其他任务时保留各自进度，冲突解除前不能派�
   expect(tabs.create).not.toHaveBeenCalled();
   const records = await db.progress.toArray();
   expect(new Set(records.map(p => p.state.route)).size).toBe(2);
-  expect(records.find(p => p.state.run === start.run).state).toMatchObject({ mode: 'paused', column: '甲' });
+  expect(records.find(p => p.state.run === start.run)!.state).toMatchObject({ mode: 'paused', column: '甲' });
   await send({ kind: 'end', run: 'other' }, other);
   expect(await send(change, tab(1))).toBe(true);
   expect(await send({ ...open, pageHash: second }, tab(1))).toBe(true);
@@ -69,7 +71,7 @@ test('切栏撞上其他任务时保留各自进度，冲突解除前不能派�
 
 test('加载或回收时保留原归属，确认离开后允许在新标签恢复', async () => {
   const { send, listeners, tabs } = await setup();
-  listeners.updated(1, { status: 'loading' });
+  listeners.updated!(1, { status: 'loading' });
   tabs.get.mockResolvedValue({ status: 'loading' });
   tabs.sendMessage.mockRejectedValue(new Error('Could not establish connection. Receiving end does not exist.'));
   expect((await send(connect, tab(2))).blocked).toBeTruthy();
@@ -119,12 +121,12 @@ test.each(['无法解析', '创建失败'])('%s 时面板显示标题，进度�
   const snapshot = listSnapshot([article]);
   app.list.snapshot = () => snapshot;
   app.list.getTarget = async () => failure === '无法解析' ? '' : open.url;
-  app.runtime.request = (kind, data) => env.send({ kind, ...data }, tab(1));
+  app.runtime.request = stubRequest((kind, data) => env.send({ kind, ...data }, tab(1)));
   const runner = app.createRunner({ render() {}, repaint() {} });
   runner.control('idle', { target: '', kind: 'delta', multi: false });
   runner.tick(snapshot);
-  await vi.waitFor(() => expect(runner.state().task.mode).toBe('paused'));
-  expect(runner.state().task.hint).toContain(article.innerText);
+  await vi.waitFor(() => expect(runner.state().task!.mode).toBe('paused'));
+  expect(runner.state().task!.hint).toContain(article.innerText);
   const { rows } = await env.send({ kind: 'history' }, tab(1));
   expect(rows[0].reason).toContain('当前条目');
   const serialized = JSON.stringify([await env.db.progress.toArray(), rows]);

@@ -1,13 +1,18 @@
+import type { Storage } from '../storage';
+import type { Session } from '../session';
+import type { Command, Sender } from '../../../protocol';
+import type { ListMessage } from '../../../protocol';
+import type { Child, Job } from '../../../types/storage';
+import type { Progress } from '../progress';
 import { maxPending } from '../../../task/state';
 import { platform } from '../../../utils/platform.ts';
 
-/** @param {typeof chrome} api */
-export function createListCommand(api, storage, session, progress) {
+export function createListCommand(api:typeof chrome, storage:Storage, session:Session, progress:Progress) {
   const { isList, detailId } = platform;
   const { jobKey, childKey, get, put } = storage;
   const { children, stop, settle, gate } = session;
 
-  async function start(msg, sender) {
+  async function start(msg:Command<'start'>, sender:Sender) {
     const { id, windowId } = sender.tab;
     const client = await progress.client(sender);
     if (!client || !msg.state) return false;
@@ -31,7 +36,7 @@ export function createListCommand(api, storage, session, progress) {
     return true;
   }
 
-  async function openArticle(msg, { id, windowId }, job, owned) {
+  async function openArticle(msg:Command<'open'>, { id, windowId }:Sender['tab'], job:Job, owned:[string,Child][]) {
     const url = new URL(msg.url),
       article = detailId(url);
     if (!article || owned.length >= maxPending(job.goal) || owned.some(([, rec]) => rec.article === article))
@@ -47,6 +52,7 @@ export function createListCommand(api, storage, session, progress) {
       await rollback();
       return false;
     }
+    if(tab.id === undefined) return null;
     const rec = {
       owner: id,
       run: job.run,
@@ -63,7 +69,7 @@ export function createListCommand(api, storage, session, progress) {
     return true;
   }
 
-  async function listCommand(msg, sender) {
+  async function listCommand(msg:ListMessage, sender:Sender) {
     const { id } = sender.tab;
     const job = await get(jobKey(id));
     if (msg.kind === 'end') {
@@ -106,7 +112,7 @@ export function createListCommand(api, storage, session, progress) {
       }
       return { ...stats, missed, seen: state.seen };
     }
-    if (msg.kind !== 'open') return false;
+
     return openArticle(msg, sender.tab, job, owned);
   }
 

@@ -1,27 +1,19 @@
 import { expect, test } from 'vitest';
-import { content } from '../helpers/extension';
+import { content, stubRequest } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
 
 function navigation() {
-  const { app, url } = content();
-  const reasons = [];
+  const { app } = content();
+  const reasons:string[] = [];
   const nav = app.createNavigation({
     pause: (_, reason) => reasons.push(reason),
     stop: reason => reasons.push(reason),
   });
-  const s = {
-    page: '35',
-    valid: true,
-    list: [{}],
-    bar: {},
-    column: '法治信息',
-    selected: 'A',
-    signature: '35-A',
-  };
-  const t = {
-    column: s.column, selected: 'A', url: url.href, page: s.page, cursor: 0,
-    position: {kind:'ready'} as import('@/task/state').Position, place: null, visited: new Set<string>(),
-  };
+  const s = {...listSnapshot([{}]),page:'35',bar:{} as HTMLElement,column:'法治信息',selected:'A',signature:'35-A'};
+  app.list.snapshot=()=>s;
+  const runner = app.createRunner({render(){},repaint(){}});
+  runner.control('idle',{target:'',kind:'delta',multi:false});
+  const t = runner.state().task!;
   nav.bindPage(t, s);
   return { t, s, nav, reasons };
 }
@@ -61,7 +53,7 @@ test('仍是旧正文、栏目或分页器缺失时不把临时状态作为完�
 
 test('切栏完成后即使延迟一分钟也先核验稳定的目标正文', () => {
   const { nav, s, t, reasons } = navigation();
-  t.place = { key: 'A' };
+  t.place = {key:'A',section:'法律',label:'A'};
   t.position = { kind:'switch', target: { key: 'B', section: '法律', label: '动态' }, at: 0, previous: 1 };
   t.visited = new Set(['A']);
   const target = { ...s, page: '1', signature: '1-B', selected: 'B', column: '法律' };
@@ -80,9 +72,9 @@ test('有在途文章时先验证原积分，再等回执查分，达标不派�
     range = { start: date, end: date };
   const s = { ...listSnapshot([{}, {}]), selected: 'A', signature: 'entries' };
   app.list.snapshot = () => s;
-  const sequence = [];
+  const sequence:string[] = [];
   let pending = 1;
-  app.runtime.request = async kind => {
+  app.runtime.request = stubRequest(async kind => {
     if (kind === 'status') return { pending, confirmed: 1 - pending, missed: 0 };
     if (kind === 'score') {
       sequence.push(kind);
@@ -90,17 +82,17 @@ test('有在途文章时先验证原积分，再等回执查分，达标不派�
     }
     if (kind === 'end' || kind === 'open') sequence.push(kind);
     return true;
-  };
+  });
   const runner = app.createRunner({ render() {}, repaint() {} });
   runner.control('idle', { target: '10', kind: 'delta', multi: false });
-  const t = runner.state().task;
+  const t = runner.state().task!;
   t.registered = true;
   t.cursor = 1;
   t.seen.add('1');
-  Object.assign(t.goal, { base: 90, total: 90, range, check: 'resume' });
+  Object.assign(t.goal!, { base: 90, total: 90, range, check: 'resume' });
   runner.tick(s);
   await new Promise<void>(resolve => setImmediate(resolve));
-  expect(t.goal.check).toBe('article');
+  expect(t.goal!.check).toBe('article');
   pending = 0;
   runner.tick(s);
   await new Promise<void>(resolve => setImmediate(resolve));

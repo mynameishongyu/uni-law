@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import JSZip from 'jszip';
-import { build } from '../../scripts/package.mjs';
+import { build } from '../../scripts/package.ts';
 
 const files = [
   'LICENSE', 'REACT-LICENSE.txt', 'THIRD-PARTY-NOTICES.txt',
@@ -42,7 +42,7 @@ test('只打包 WXT 清单引用的脚本、图标与许可，重复构建结果
   expect(Object.keys(zip.files)).toStrictEqual(names.map(name => 'uni-law/' + name));
   for (const name of names) {
     const file = join(name === 'LICENSE' ? root : output, name);
-    expect(await zip.file('uni-law/' + name).async('nodebuffer')).toStrictEqual(readFileSync(file));
+    expect(await zip.file('uni-law/' + name)!.async('nodebuffer')).toStrictEqual(readFileSync(file));
   }
   expect(readFileSync(await build(root))).toStrictEqual(bytes);
 });

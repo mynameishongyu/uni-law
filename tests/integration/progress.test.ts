@@ -1,3 +1,6 @@
+import {listSnapshot} from '../helpers/list';
+function listFacts(){return {...listSnapshot([1,2]),page:state.page,signature:state.signature,column:state.column,selected:state.selected}}
+import {checkpoint as defaults} from '../helpers/extension';
 import { expect, test } from 'vitest';
 import { appBase as base, worker, content } from '../helpers/extension';
 
@@ -12,6 +15,7 @@ const reload = { ...sender, documentId: 'reload' };
 const connect = { kind: 'connect', account: 'sample-user' };
 const run = 'run1';
 const state = {
+  ...defaults,
   page: '35',
   paged: true,
   cursor: 1,
@@ -25,14 +29,14 @@ const state = {
   includeRead: false,
   place: { key: 'column', label: '动态', section: '测试栏目' },
 };
-const request = <T extends object>(kind: string, args?: T) => ({ kind, run, ...args });
+const request = <T extends object = Record<string,never>>(kind:string, args?:T) => ({kind,run,...args}) as {kind:string;run:string} & T;
 const open = request('open', {
   url: base + '#/publicity/operationsManagement/review/index?articleId=9',
   page: '35',
   title: '测试文章',
 });
 
-async function start(env: ReturnType<typeof worker>, account = connect.account, initial: typeof state & { goal?: object; day?: string; flippingTo?: string } = state) {
+async function start(env: ReturnType<typeof worker>, account = connect.account, initial: typeof state = state) {
   const { send, tabs } = env;
   tabs.sendMessage.mockResolvedValue('running');
   tabs.create.mockImplementation(async opts => ({ ...opts, id: 21 }));
@@ -51,7 +55,7 @@ test('回收后转交原任务和在途详情，拒绝旧文档写入，不重�
   expect([...data.saved.seen]).toStrictEqual(['9']);
   expect(await send(request('checkpoint', { state }), sender)).toBe(false);
   await send(request('end'), sender);
-  listeners.active({ tabId: 21 });
+  listeners.active!({ tabId: 21 });
   const stats = await send(request('status'), reload);
   expect(stats.pending).toBe(0);
   expect(stats.missed).toBe(1);
@@ -175,13 +179,13 @@ test('翻页指令已发出但尚未确认时回收，重载到原页后只补�
   const data = await env.send({ ...connect, discarded: true }, reload);
   const t = app.recovery.restore(data, connect.account);
   const nav = app.createNavigation({});
-  const clicks = [];
+  const clicks:string[] = [];
   app.list.gotoPage = (_, page) => {
     clicks.push(page);
     return true;
   };
-  const old = { ...state, bar: {}, valid: true, list: [1, 2] };
-  const locate = async s => {
+  const old = { ...state,...listFacts(), bar:{} as HTMLElement };
+  const locate = async (s:typeof old) => {
     await app.recovery.locate(t, s, nav, () => true, expect.fail);
     if (t.position.kind === 'locate') t.position.stable = Date.now() - 700;
   };
@@ -220,9 +224,9 @@ test('回收时间取自后台事件，恢复后仍可见原时间和页码', as
   const env = worker();
   await start(env);
   const { send, listeners, db } = env;
-  listeners.updated(sender.tab.id, { discarded: true });
+  listeners.updated!(sender.tab.id, { discarded: true });
   await send(request('status'), sender);
-  const [{ state: row }] = await db.progress.toArray();
+  const row = (await db.progress.toArray())[0]!.state;
   expect(row.interruptedAt).toBeGreaterThan(0);
   const data = await send({ ...connect, discarded: true }, reload);
   expect(data.saved.interruptedAt).toBeUndefined();
@@ -235,7 +239,7 @@ test('回收时间取自后台事件，恢复后仍可见原时间和页码', as
 test('同一窗口的积分页被回收时仅重载一次，重新核验原区间', async () => {
   const env = worker(),
     { send, tabs, app } = env;
-  await start(env, 'sample-user', { ...state, goal: { base: 90, target: 25 } });
+  await start(env, 'sample-user', { ...state, goal: {kind:'delta',date:state.day,base:90,total:90,target:25,range:{start:state.day,end:state.day}} });
   const points = { ...sender, tab: { id: 31, windowId: 2 }, url: base + app.platform.POINTS };
   await send({ kind: 'points-ready' }, points);
   let discarded = true,
@@ -266,15 +270,15 @@ test('恢复后校验账号、页面内容和积分基线，跨日期保持暂�
   const { app } = content();
   const day = app.goals.today();
   const range = { start: day, end: day };
-  const goal = { date: day, range, kind: 'delta', target: 25, total: 100, base: 90 };
+  const goal = { date: day, range, kind: 'delta' as const, target: 25, total: 100, base: 90 };
   const env = worker();
   await start(env, 'sample-user', { ...state, day, goal });
   const data = await env.send(connect, reload);
   const t = app.recovery.restore(data, 'sample-user');
-  const s = { ...state, valid: true, bar: {}, list: [1, 2] };
+  const s = { ...state,...listFacts(), bar:{} as HTMLElement };
   const nav = app.createNavigation({});
   t.position = { kind:'locate', since: Date.now() - 25000 };
-  const attempt = async snapshot => {
+  const attempt = async (snapshot:typeof s) => {
     await app.recovery.locate(
       t,
       snapshot,
@@ -296,11 +300,11 @@ test('恢复后校验账号、页面内容和积分基线，跨日期保持暂�
   await attempt(s);
   expect(t.position.kind).toBe('ready');
   expect(t.cursor).toBe(1);
-  expect(t.goal.check).toBe('resume');
-  expect(t.goal.base).toBe(90);
-  expect(app.goals.updateGoal(t.goal, { date: day, range, total: 120 })).toBe('');
-  expect(app.goals.progress(t.goal)).toBe(30);
-  expect(app.goals.remaining(t.goal)).toBe(0);
+  expect(t.goal!.check).toBe('resume');
+  expect(t.goal!.base).toBe(90);
+  expect(app.goals.updateGoal(t.goal!, { date: day, range, total: 120 })).toBe('');
+  expect(app.goals.progress(t.goal!)).toBe(30);
+  expect(app.goals.remaining(t.goal!)).toBe(0);
   data.saved.day = '2020-01-01';
   expect(app.recovery.restore(data, 'sample-user').mode).toBe('paused');
 });
@@ -312,7 +316,7 @@ test('后台休眠后重新加载脚本，原详情页仍能认领并且只结�
   // 同一浏览器会话保留 IndexedDB 和会话存储，丢弃 worker 的全部内存和监听器。
   const { send, tabs, listeners } = worker(env, env.session);
   const detail = { ...sender, tab: { id: 21, windowId: 2 }, documentId: 'detail', url: open.url };
-  const closed = [];
+  const closed:number[] = [];
   tabs.get.mockImplementation(async () => ({ ...detail.tab, url: open.url, active: false }));
   tabs.sendMessage.mockImplementation(async (id, msg) => id === sender.tab.id ? 'running' : msg.kind === 'confirm-close');
   tabs.remove.mockImplementation(async id => { closed.push(id); });
@@ -322,7 +326,7 @@ test('后台休眠后重新加载脚本，原详情页仍能认领并且只结�
   expect(await send({ kind: 'claim', account }, detail)).toBe(true);
   expect(await send({ kind: 'check', account }, detail)).toBe('running');
   expect(await send({ kind: 'close', account }, detail)).toBe(true);
-  listeners.removed(21);
+  listeners.removed!(21);
   const stats = await send(request('status'), sender);
   expect(closed).toStrictEqual([21]);
   expect(stats.pending).toBe(0);

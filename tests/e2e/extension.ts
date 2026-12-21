@@ -37,7 +37,7 @@ export const test = base.extend<{ extension: Extension }>({
     const profile = join(directory, 'profile');
     const errors: string[] = [];
     const log: string[] = [];
-    let context: BrowserContext;
+    let context: BrowserContext|undefined;
 
     async function launch(url: string): Promise<Session> {
       context = await playwright.chromium.launchPersistentContext(profile, {
@@ -48,7 +48,7 @@ export const test = base.extend<{ extension: Extension }>({
           '--host-resolver-rules=MAP * ~NOTFOUND',
         ],
       });
-      const page = context.pages()[0];
+      const page = context.pages()[0] ?? await context.newPage();
       const opened: Page[] = [];
       context.on('console', msg => log.push(msg.type() + ' ' + msg.text()));
       context.on('weberror', event => {
@@ -74,7 +74,7 @@ export const test = base.extend<{ extension: Extension }>({
         ...session,
         restart: () => base.step('关闭 Chromium，再用同一份浏览器配置启动', async () => {
           log.push('重启浏览器');
-          await context.close();
+          await context?.close();
           return launch(url);
         }),
       });

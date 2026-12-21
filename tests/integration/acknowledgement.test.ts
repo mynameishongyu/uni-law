@@ -15,7 +15,7 @@ test.each(['正常','回执丢失','预登记后中断'])('开页后核对同一
   const runner = app.createRunner({ render() {}, repaint() {} });
   env.tabs.sendMessage.mockImplementation(async (_id, msg) => runner.authorize(msg.run, msg.score));
   env.tabs.create.mockImplementation(async opts => ({ ...opts, id: 21 }));
-  vi.stubGlobal('chrome', { runtime: { sendMessage: async msg => {
+  vi.stubGlobal('chrome', { runtime: { sendMessage: async (msg:import('@/protocol').Command) => {
     const result = await env.send(msg, sender);
     if (scenario !== '正常' && msg.kind === 'open' && result === true) {
       if (scenario === '预登记后中断') await env.session.remove('child:21');
@@ -25,7 +25,7 @@ test.each(['正常','回执丢失','预登记后中断'])('开页后核对同一
   } } });
   await app.runtime.request('connect', { account });
   runner.control('idle', { target: '', kind: 'delta', multi: false, includeRead: true });
-  const task = runner.state().task;
+  const task = runner.state().task!;
   const drain = () => vi.waitFor(() => expect(!task.busy && !task.saving).toBe(true));
   runner.tick(snapshot);
   await drain();

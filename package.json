@@ -11,7 +11,7 @@
   },
   "scripts": {
     "dev": "wxt -b chrome",
-    "build": "wxt build -b chrome && node scripts/package.mjs",
+    "build": "wxt build -b chrome && node scripts/package.ts",
     "typecheck": "wxt prepare && tsc --noEmit",
     "test": "vitest run tests/unit tests/integration tests/components",
     "test:watch": "vitest --watch tests/unit tests/integration tests/components",
@@ -55,6 +55,7 @@
     "dexie": "4.4.7",
     "lucide-react": "1.94.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "valibot": "1.6.0"
   }
 }

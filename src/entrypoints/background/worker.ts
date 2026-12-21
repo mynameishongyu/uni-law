@@ -1,10 +1,12 @@
-import type { Command } from "../../protocol";
+import {safeParse} from 'valibot';
+import {checkpointSchema} from '../../types/archive';
+import type { Command, Sender } from "../../protocol";
 import { createStorage } from './storage.ts';
 import { createSession } from './session.ts';
 import { createProgress } from './progress.ts';
-import { createListCommand } from './commands/list.js';
-import { createDetailCommand } from './commands/detail.js';
-import { createScoreTabs } from './commands/points.js';
+import { createListCommand } from './commands/list';
+import { createDetailCommand } from './commands/detail';
+import { createScoreTabs } from './commands/points';
 import { platform } from '../../utils/platform.ts';
 
 // 在启动事件中同步注册所有监听器，唤醒时从会话存储取得原任务。
@@ -47,7 +49,7 @@ export function startWorker(api: typeof chrome, storage = createStorage(api)) {
   });
 
   async function handle(msg: Command, sender: chrome.runtime.MessageSender) {
-    if (!sender.tab || sender.frameId !== 0 || sender.id !== api.runtime.id || !sender.documentId)
+    if (sender.tab?.id === undefined || sender.frameId !== 0 || sender.id !== api.runtime.id || !sender.documentId)
       return false;
     if (msg.kind === 'connect' && sender.documentLifecycle && sender.documentLifecycle !== 'active') return false;
     // 站点、路径、标签页和文档始终以浏览器为准。脚本只能补充当前页内路由。
@@ -57,16 +59,23 @@ export function startWorker(api: typeof chrome, storage = createStorage(api)) {
     if (msg.pageHash !== undefined) {
       if (typeof msg.pageHash !== 'string' || (msg.pageHash && !msg.pageHash.startsWith('#'))) return false;
       url.hash = msg.pageHash;
-      sender = { ...sender, url: url.href };
+
     }
-    if (['points-ready', 'points-leave'].includes(msg.kind)) return scoreSource(msg, sender);
-    if (msg.kind === 'score') return readScore(msg, sender);
-    if (
-      ['connect', 'start', 'status', 'checkpoint', 'open', 'end', 'history', 'clear-history'].includes(msg.kind)
-    )
-      return listCommand(msg, sender);
-    if (['claim', 'check', 'close', 'release'].includes(msg.kind)) return detailCommand(msg, sender);
-    return false;
+    const tab=sender.tab;
+    const source:Sender = { tab:{id:sender.tab.id,windowId:tab.windowId}, documentId:sender.documentId,url:url.href };
+    switch (msg.kind) {
+      case 'points-ready': case 'points-leave': return scoreSource(msg, source);
+      case 'score': return readScore(msg,source);
+      case 'claim': case 'check': case 'release': case 'close': return detailCommand(msg,source);
+      case 'start': case 'checkpoint': {
+        const parsed=safeParse(checkpointSchema,msg.state);
+        if(!parsed.success) return false;
+        return listCommand({...msg,state:parsed.output},source);
+      }
+      case 'connect': case 'status': case 'open': case 'end': case 'history': case 'clear-history':
+        return listCommand(msg,source);
+      default: return false;
+    }
   }
   api.runtime.onMessage.addListener((msg, sender, reply) => {
     if (!msg || typeof msg.kind !== 'string') return false;

@@ -1,3 +1,4 @@
+import {checkpoint as defaults} from '../helpers/extension';
 import { expect, test, vi } from 'vitest';
 import { appBase as base, content, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
@@ -8,20 +9,20 @@ test('内容脚本和后台可独立启动，扩展失效时移除消息监听',
   expect(events.message).toBeTypeOf('function');
   expect(app.points.queryScore).toBeTypeOf('function');
   expect(worker().listeners.request).toBeTypeOf('function');
-  events.dispose();
+  events.dispose!();
   expect(events.message).toBeUndefined();
 });
 
 test('后台连接尚未完成时重载扩展，卸载后的面板不会被旧请求重新创建', async () => {
-  const calls = [];
+  const calls:string[] = [];
   const { events } = content('#/publicityPage/more/index', () => {
     calls.push('mount');
     return { draw: () => calls.push('draw'), destroy: () => calls.push('destroy') };
   });
   // 旧脚本的 Chrome API 随扩展重载一起失效。
   vi.stubGlobal('chrome', {});
-  events.dispose();
-  events.tick();
+  events.dispose!();
+  events.tick!();
   await new Promise(resolve => setImmediate(resolve));
   expect(calls).toStrictEqual(['mount', 'draw', 'destroy']);
 });
@@ -52,13 +53,13 @@ test('任务暂停后保留游标，过期按钮和消息不能启动另一轮',
   app.list.snapshot = () => page;
   const runner = app.createRunner({ render() {}, repaint() {} });
   runner.control('idle', { target: '', kind: 'delta', multi: false });
-  const { task } = runner.state();
+  const task = runner.state().task!;
   expect(runner.authorize(task.run)).toBe('running');
   task.cursor = 1;
   runner.control('running');
   expect(runner.authorize(task.run)).toBe('paused');
   runner.control('paused');
-  expect(runner.state().task.cursor).toBe(1);
+  expect(runner.state().task!.cursor).toBe(1);
   page.signature = 'b';
   expect(runner.authorize(task.run)).toBe('paused');
   runner.reset();
@@ -90,10 +91,10 @@ test('标签被接管后停止自动关闭，同一记录只结算一次', async
   tabs.create.mockImplementation(async opts => ({ ...opts, id: 2 }));
   const msg = { run: 'test', goal: false };
   expect(await send({ kind: 'connect', account: 'sample' }, sender)).toBeTruthy();
-  expect(await send({ ...msg, kind: 'start', state: { signature: 'test', visited: [] } }, sender)).toBe(true);
+  expect(await send({ ...msg, kind: 'start', state: { ...defaults, signature: 'test', visited: [] } }, sender)).toBe(true);
   expect(await send({ ...msg, kind: 'open', url, title: '文章', page: '35' }, sender)).toBe(true);
-  listeners.active({ tabId: 2 });
-  listeners.removed(2);
+  listeners.active!({ tabId: 2 });
+  listeners.removed!(2);
   const result = await send({ ...msg, kind: 'status' }, sender);
   expect(result.missed).toBe(1);
   expect(result.pending).toBe(0);

@@ -1,16 +1,22 @@
-export function createDetail(runtime) {
+import type {Runtime} from '../runtime';
+type Detail = {
+ url:string;managed:boolean;released:boolean;claiming:boolean;waiting:boolean;owned:boolean;
+ locked:boolean;checking:boolean;closing:boolean;observed:HTMLElement|null;
+ stableAt:number;activeAt:number;closeAccount?:string;
+};
+export function createDetail(runtime:Pick<Runtime,'account'|'text'|'shown'|'spinning'|'disabled'|'request'>) {
   const { text, shown, spinning, disabled, request } = runtime;
-  let detail = null;
+  let detail:Detail|null = null;
   const button = '.review-content-bottom-item';
-  const active = b => Boolean(b?.classList.contains('review-content-bottom-item-active'));
-  const eligible = b => b && !active(b) && text(b) === '点赞' && !disabled(b);
+  const active = (b:HTMLElement|null) => Boolean(b?.classList.contains('review-content-bottom-item-active'));
+  const eligible = (b:HTMLElement|null) => b && !active(b) && text(b) === '点赞' && !disabled(b);
   function control() {
     const items = shown(button).filter(e => text(e).includes('点赞'));
-    return items.length === 1 ? items[0] : null;
+    return items.length === 1 ? items[0]! : null;
   }
 
   // 详情只接受后台登记的文档。用户接管、切换文章或操作结果不明时不再自动点击。
-  function release(d) {
+  function release(d:Detail|null) {
     if (!d || d.released) return;
     d.released = true;
     d.managed = false;
@@ -33,7 +39,7 @@ export function createDetail(runtime) {
     });
     if (document.hidden) void claim(d);
   }
-  async function claim(d) {
+  async function claim(d:Detail) {
     d.claiming = true;
     d.waiting = false;
     const ok = await request('claim', { account: runtime.account() });
@@ -44,7 +50,7 @@ export function createDetail(runtime) {
     if (d.released || d !== detail || d.url !== location.href || !document.hidden) release(d);
     else d.managed = d.owned;
   }
-  function observe(d) {
+  function observe(d:Detail) {
     const b = control();
     if (b !== d.observed || !b || spinning()) {
       d.observed = b;
@@ -57,7 +63,7 @@ export function createDetail(runtime) {
     } else d.activeAt = 0;
     return b;
   }
-  function doLike(d, b) {
+  function doLike(d:Detail, b:HTMLElement) {
     if (
       !d.managed ||
       !document.hidden ||
@@ -71,7 +77,7 @@ export function createDetail(runtime) {
     d.locked = true;
     b.click();
   }
-  async function checkDetail(d) {
+  async function checkDetail(d:Detail) {
     if (d.checking || !d.managed || d.closing || !document.hidden || spinning()) return;
     d.checking = true;
     try {
@@ -99,7 +105,7 @@ export function createDetail(runtime) {
       if (result === 'paused') d.closing = false;
       else if (result !== true) release(d);
     } catch (error) {
-      console.warn('[UniLaw]', error.message);
+      console.warn('[UniLaw]', String(error));
       release(d);
     } finally {
       d.checking = false;
@@ -113,7 +119,7 @@ export function createDetail(runtime) {
     observe(detail);
     if (detail.managed) void checkDetail(detail);
   }
-  function confirmClose(url) {
+  function confirmClose(url:string) {
     return Boolean(
       detail?.managed &&
       detail.closing &&
