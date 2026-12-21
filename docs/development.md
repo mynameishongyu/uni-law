@@ -73,6 +73,20 @@ python3 scripts/package.py
 
 脚本会按清单版本生成 `dist/uni-law-<版本号>.zip`。解压后，选择其中的 `uni-law` 文件夹试装。`dist/` 已由 Git 忽略。界面变化时，请同步更新 [README](../README.md)、[使用指南](usage.md)和[界面截图](screenshots/)。所有示例均使用模拟数据。
 
-工作流 [UniLaw CI](../.github/workflows/checks.yml) 会在面向 `main` 的 PR 和推送到 `main` 时运行离线测试、生成 ZIP 并检查压缩包完整性。浏览器行为仍需单独确认。
-
 提交前，运行 `git status --short` 核对改动范围。若新增权限或扩大域名范围，请在 PR 的 `Summary` 中说明原因。在 `How did you test this change?` 中分别说明离线测试和浏览器实测结果，注明未验证的场景。
+
+## GitHub 自动检查与发布
+
+[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 使用同一套离线测试和打包脚本。浏览器交互仍需单独验证。
+
+| 触发方式 | 检查通过后 |
+| --- | --- |
+| 向 `main` 提交或更新 PR | `PR checks passed` 通过。新提交会取消同一 PR 的旧检查。 |
+| 合入 `main`，或手动运行时留空版本号 | 在本次运行的 **Artifacts** 中下载 `uni-law-<版本号>.zip`，保留 7 天。 |
+| 在 `main` 手动填写版本号 | 保存 ZIP，校验后将同一个文件附到 Release 草稿。 |
+
+### 准备新版本
+
+1. 通过 PR 更新 [manifest.json](../manifest.json) 的 `version`，合入 `main` 后确认检查通过。
+2. 打开 [Actions](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) → **Run workflow**，选择 `main`，填写清单中的版本号（不含 `v`）。分支或版本不符、构建期间 `main` 有新提交时，工作流会停止。已有同名标签或 Release（含草稿）时会跳过创建。
+3. 从运行摘要或 [Releases](https://github.com/mynameishongyu/uni-law/releases) 打开草稿，补充中文更新说明，核对目标提交和附件，下载试装。确认无误后由维护者点击 **Publish release**。正式发布后，标签和附件会锁定。
