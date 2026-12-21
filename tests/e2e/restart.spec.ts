@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { test } from './extension';
+import { extensionWorker, test } from './extension';
 import { until } from './panel';
 
 test('浏览器重启后保留暂停进度，定位原页，未收到回执的文章不重复打开', async ({ extension }) => {
@@ -11,12 +11,7 @@ test('浏览器重启后保留暂停进度，定位原页，未收到回执的�
   await panel.press('暂停自动化');
   await panel.expectText('已暂停');
   // 直接从扩展的 IndexedDB 读取已提交的进度，避免只验证面板内存。
-  const worker = await until('扩展后台已启动', () =>
-    page
-      .context()
-      .serviceWorkers()
-      .find(w => w.url().startsWith('chrome-extension://'))
-  );
+  const worker = await extensionWorker(page);
   await until('Dexie 保存第 2 页进度和暂停历史', () =>
     worker.evaluate(async () => {
       function read<T>(request: IDBRequest<T>): Promise<T> {
@@ -61,12 +56,7 @@ test('暂停写入全部失败会提示并重试，仅历史不可写时仍能�
   const { page, panel } = extension;
   await panel.press('开启自动化');
   await panel.expectText('本页待处理 0 篇 · 后台 1 篇');
-  const worker = await until('扩展后台已启动', () =>
-    page
-      .context()
-      .serviceWorkers()
-      .find(w => w.url().startsWith('chrome-extension://'))
-  );
+  const worker = await extensionWorker(page);
   // 在此用例的临时浏览器里先禁止写入进度与历史，再单独恢复进度表。
   await worker.evaluate(() => {
     const { add, put } = IDBObjectStore.prototype;

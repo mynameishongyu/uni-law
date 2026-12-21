@@ -3,13 +3,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
-import type { PanelView, Settings } from '@/panel/view-model';
-
-const conditions = {
-  delta: '从启动时的区间分数起算，含同一账号的其他操作。',
-  total: '起止日期都选今天，积分类型选全部积分。',
-  range: '查询区间需截至今天，积分类型选全部积分。',
-};
+import { goalModes, type PanelView, type Settings } from '@/panel/view-model';
 
 type Props = {
   settings: Settings;
@@ -50,7 +44,7 @@ export function TaskSettings({ settings, update, visible, configuring, view, cle
           >
             我的积分
           </a>
-          。{conditions[kind]}按篇结算，可能超出目标。
+          。{goalModes[kind].help}按篇结算，可能超出目标。
         </div>
       )}
       <div id="options" hidden={!visible} className="space-y-3.5">
@@ -63,9 +57,11 @@ export function TaskSettings({ settings, update, visible, configuring, view, cle
               value={kind}
               onChange={e => update({ ...settings, kind: e.target.value as Settings['kind'] })}
             >
-              <NativeSelectOption value="delta">本次新增</NativeSelectOption>
-              <NativeSelectOption value="total">当日总分</NativeSelectOption>
-              <NativeSelectOption value="range">区间总分</NativeSelectOption>
+              {Object.entries(goalModes).map(([value, mode]) => (
+                <NativeSelectOption key={value} value={value}>
+                  {mode.label}
+                </NativeSelectOption>
+              ))}
             </NativeSelect>
           </div>
           <div className="min-w-0 space-y-2">

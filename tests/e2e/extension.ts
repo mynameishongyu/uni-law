@@ -3,11 +3,20 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { type BrowserContext, test as base, expect, type Page } from '@playwright/test';
 import JSZip from 'jszip';
-import { createPanel } from './panel';
+import { createPanel, until } from './panel';
 
 const root = join(import.meta.dirname, '../..');
 const output = join(root, '.output/chrome-mv3');
 const fixture = join(root, 'tests/fixtures/list.html');
+
+export function extensionWorker(page: Page) {
+  return until('扩展后台已启动', () =>
+    page
+      .context()
+      .serviceWorkers()
+      .find(w => w.url().startsWith('chrome-extension://'))
+  );
+}
 
 async function unpack(directory: string) {
   const manifest = JSON.parse(readFileSync(join(output, 'manifest.json'), 'utf8'));

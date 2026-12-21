@@ -1,6 +1,6 @@
 import { expect } from '@playwright/test';
 import type { Job } from '../../src/types/storage';
-import { test } from './extension';
+import { extensionWorker, test } from './extension';
 import { until } from './panel';
 
 test('只终止扩展后台，关闭在途详情唤醒后台，同一任务只结算一次', async ({ extension }) => {
@@ -12,10 +12,9 @@ test('只终止扩展后台，关闭在途详情唤醒后台，同一任务只�
   await panel.expectText('已暂停');
 
   const context = page.context();
-  const activeWorker = () => context.serviceWorkers().find(w => w.url().startsWith('chrome-extension://'));
-  const original = await until('发现扩展后台', activeWorker);
+  const original = await extensionWorker(page);
   async function snapshot() {
-    const w = await until('扩展后台可用', activeWorker);
+    const w = await extensionWorker(page);
     return w.evaluate(async () => {
       const records = await chrome.storage.session.get(null);
       const keys = Object.keys(records);
@@ -24,7 +23,7 @@ test('只终止扩展后台，关闭在途详情唤醒后台，同一任务只�
         run: job.run,
         confirmed: job.confirmed,
         missed: job.missed,
-        pending: keys.filter(k => k.startsWith('child:')).length,
+        pending: keys.filter(k => k.startsWith('child:') && records[k] != null).length,
         marked: Reflect.has(globalThis, 'uniLawWorkerProbe'),
       };
     });

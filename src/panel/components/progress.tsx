@@ -74,7 +74,7 @@ export function TaskSummary({ view }: { view: PanelView }) {
     context,
     stats,
     hasIssues,
-    display: { hint, caution },
+    display: { hint, tone },
   } = view;
   return (
     <>
@@ -112,7 +112,7 @@ export function TaskSummary({ view }: { view: PanelView }) {
         <div
           className={cn(
             'text-[13px] leading-relaxed text-muted-foreground',
-            caution && 'rounded-md bg-muted px-3 py-2 text-foreground'
+            tone === 'warn' && 'rounded-md bg-muted px-3 py-2 text-foreground'
           )}
         >
           {hint}

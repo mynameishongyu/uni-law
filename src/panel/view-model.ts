@@ -32,12 +32,16 @@ export type TaskState = { task: PanelTask | null; notice: string; inputError: bo
 export type PanelView = ReturnType<typeof panelView>;
 
 // 纯计算，面板文字、读屏摘要和折叠状态共用同一份任务快照。
-const types = { delta: '本次新增', total: '当日总分', range: '区间总分' };
+export const goalModes = {
+  delta: { label: '本次新增', help: '从启动时的区间分数起算，含同一账号的其他操作。' },
+  total: { label: '当日总分', help: '起止日期都选今天，积分类型选全部积分。' },
+  range: { label: '区间总分', help: '查询区间需截至今天，积分类型选全部积分。' },
+} satisfies Record<Goal['kind'], { label: string; help: string }>;
 const fmt = (n: number) => n.toLocaleString('zh-CN');
 function goalView(g: Goal) {
   const progress = goals.progress(g),
     remaining = goals.remaining(g);
-  const type = types[g.kind],
+  const type = goalModes[g.kind].label,
     ready = g.base !== null,
     limit = fmt(g.target);
   const gap = !ready ? '等待起始分数' : remaining ? `还差 ${fmt(remaining)} 分` : '已达标';
@@ -190,7 +194,6 @@ export function panelView(s: Snapshot, { task: t, notice, inputError }: TaskStat
       action,
       tone: warn ? 'warn' : t ? 'good' : '',
       hint,
-      caution: warn,
       ...(t?.goal ? goalView(t.goal) : plain),
     },
   } as const;
