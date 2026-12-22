@@ -8,7 +8,7 @@ export function createSession(api: typeof chrome, storage: Storage) {
   let tail: Promise<unknown> = Promise.resolve();
   function ordered<T>(fn: () => Promise<T>) {
     const result = tail.then(fn);
-    tail = result.catch(error => console.warn('[UniLaw]', error.message));
+    tail = result.catch(error => console.warn('[uni-law]', error.message));
     return result;
   }
   async function children(owner: number) {

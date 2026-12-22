@@ -12,7 +12,7 @@
 :host > .dark {
   --spacing: 4px;
   --radius: 8px;
-  --font-sans: "UniLaw Geist", Geist, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-sans: "uni-law Geist", Geist, "PingFang SC", "Microsoft YaHei", sans-serif;
   color-scheme: dark;
   font: 14px/1.5 var(--font-sans);
   text-align: left;

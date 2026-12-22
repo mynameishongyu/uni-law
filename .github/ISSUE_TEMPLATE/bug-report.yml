@@ -1,5 +1,5 @@
 name: 报告问题
-description: 反馈 UniLaw 使用中遇到的异常。
+description: 反馈 uni-law 使用中遇到的异常。
 title: "[问题] "
 labels: ["bug"]
 body:
@@ -19,4 +19,4 @@ body:
     id: environment
     attributes:
       label: 使用环境（选填）
-      placeholder: UniLaw 1.0.1，Chrome 140，macOS 15
+      placeholder: uni-law 1.0.1，Chrome 140，macOS 15

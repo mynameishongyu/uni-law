@@ -8,7 +8,7 @@ type Database = Dexie & {
 };
 
 export function createDatabase(options?: DexieOptions) {
-  const db = new Dexie('UniLaw', options) as Database;
+  const db = new Dexie('uni-law', options) as Database;
   db.version(1).stores({
     progress: '[scope+state.run], [scope+state.route]',
     history: '++id, scope',

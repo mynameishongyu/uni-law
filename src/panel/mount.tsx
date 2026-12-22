@@ -25,7 +25,7 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
   const overlays = document.createElement('div');
   overlays.lang = 'zh-CN';
   overlays.className = 'dark';
-  const font = new FontFace('UniLaw Geist', `url(${geist})`, { weight: '100 900', display: 'swap' });
+  const font = new FontFace('uni-law Geist', `url(${geist})`, { weight: '100 900', display: 'swap' });
   document.fonts.add(font);
   shadow.append(style, container, overlays);
   const root = createRoot(container);
