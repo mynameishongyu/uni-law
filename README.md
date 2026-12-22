@@ -1,6 +1,8 @@
-<h1 align="center">
-  <a href="https://github.com/mynameishongyu/uni-law"><img src="public/icons/icon-128.png" width="64" height="64" valign="middle" alt="uni-law 猫头鹰图标"></a> uni-law
-</h1>
+<p align="center">
+  <a href="https://github.com/mynameishongyu/uni-law">
+    <img src="public/icons/icon-128.png" width="64" height="64" align="middle" alt=""><img src="docs/assets/uni-law-wordmark.svg" width="116" height="64" align="middle" alt="uni-law">
+  </a>
+</p>
 
 <p align="center">
   <a href="https://github.com/mynameishongyu/uni-law/stargazers"><img src="https://img.shields.io/github/stars/mynameishongyu/uni-law?style=flat&amp;label=%E2%98%85&amp;color=1273b8" alt="GitHub 收藏数"></a>
