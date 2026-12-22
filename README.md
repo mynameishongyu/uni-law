@@ -117,7 +117,9 @@
 ### 桌面版 Chrome — macOS、Windows、Linux
 
 - **[从 GitHub Releases 下载最新版](https://github.com/mynameishongyu/uni-law/releases/latest)**
-- [直接下载 v1.0.1（ZIP）](https://github.com/mynameishongyu/uni-law/releases/download/v1.0.1/uni-law-1.0.1.zip) · [所有版本](https://github.com/mynameishongyu/uni-law/releases) · [图文安装指南](docs/usage.md#安装扩展)
+- [直接下载 v1.0.2（ZIP）](https://github.com/mynameishongyu/uni-law/releases/download/v1.0.2/uni-law-1.0.2.zip) · [所有版本](https://github.com/mynameishongyu/uni-law/releases) · [图文安装指南](docs/usage.md#安装扩展)
+
+**从旧版升级前**，请先结束任务并留存需要的记录。旧版进度和历史不会自动迁移。
 
 1. 解压下载的 ZIP 文件，保留 `uni-law/` 文件夹。
 2. 在 Chrome 中打开 `chrome://extensions/`，开启右上角的「开发者模式」。

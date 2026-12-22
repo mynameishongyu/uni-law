@@ -6,11 +6,12 @@ import { afterEach, expect, onTestFinished, test, vi } from 'vitest';
 import { Panel, type PanelActions } from '@/panel/app';
 import { HistoryDialog } from '@/panel/components/history';
 import { type PanelTask, panelView } from '@/panel/view-model';
+import { version } from '../../package.json';
 import { listSnapshot } from '../helpers/list';
 
 afterEach(cleanup);
 
-const manifest: chrome.runtime.Manifest = { name: 'uni-law', version: '1.0.1', manifest_version: 3 };
+const manifest: chrome.runtime.Manifest = { name: 'uni-law', version, manifest_version: 3 };
 const settings = { target: '', kind: 'delta', multi: false, includeRead: true } as const;
 const page = listSnapshot(['文章一', '文章二']);
 const history = {
