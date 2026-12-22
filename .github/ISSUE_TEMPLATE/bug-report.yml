@@ -19,4 +19,4 @@ body:
     id: environment
     attributes:
       label: 使用环境（选填）
-      placeholder: uni-law 1.0.2，Chrome 140，macOS 15
+      placeholder: uni-law 1.1.0，Chrome 140，macOS 15

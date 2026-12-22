@@ -199,7 +199,7 @@ test.each(['未更新', '列表加载', '正在输入'])(
     await tick();
     expect(task.mode).toBe('done');
     expect(view().outcomes?.reads).toBe('0');
-    expect(view().display.hint).toContain('阅读待核对');
+    await vi.waitFor(() => expect(view().display.hint).toContain('阅读待核对'));
     await vi.waitFor(async () => expect(await env.db.history.count()).toBe(1));
     const [entry] = await env.db.history.toArray();
     expect(historyView(entry!.row, new Date()).note).toContain('阅读待核对');
