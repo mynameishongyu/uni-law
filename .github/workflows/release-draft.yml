@@ -34,14 +34,22 @@ jobs:
     needs: validate
 
   draft:
-    name: 创建草稿并上传安装包
+    name: 创建草稿并上传安装包和 PDF 使用指南
     needs: checks
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
     concurrency: uni-law-release-draft
+    env:
+      GUIDE_PATH: docs/uni-law-guide.pdf
     steps:
+      - name: 检出本次提交的 PDF 使用指南
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          sparse-checkout: ${{ env.GUIDE_PATH }}
+          sparse-checkout-cone-mode: false
       - name: 下载并校验本次构建的安装包
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
@@ -69,7 +77,12 @@ jobs:
             echo "已存在 $tag 标签或 Release（含草稿），跳过创建。" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          url=$(gh release create "$tag" "$file" --repo "$GITHUB_REPOSITORY" \
+          if [[ "$(head -c 5 "$GUIDE_PATH")" != '%PDF-' ]]; then
+            echo "::error::未找到 $GUIDE_PATH 或文件头不是 PDF。"
+            exit 1
+          fi
+          url=$(gh release create "$tag" "$file" "$GUIDE_PATH" --repo "$GITHUB_REPOSITORY" \
             --draft --target "$GITHUB_SHA" \
             --title "uni-law $VERSION" --notes "安装包 $file 的 SHA-256 为 $digest。")
           echo "[查看 uni-law $VERSION 发布草稿]($url)" >> "$GITHUB_STEP_SUMMARY"
+          echo "发布前请核对 PDF 中的版本号和安装包名称是否与 $file 一致。" >> "$GITHUB_STEP_SUMMARY"
