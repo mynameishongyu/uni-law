@@ -19,6 +19,42 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
     await put(key, { id: sender.tab.id, document: sender.documentId });
     return true;
   }
+
+  async function verifySource(id: number) {
+    const key = pointsKey(id);
+    const source = await get(key);
+    if (!source) return;
+    try {
+      const present = await sendToPage(
+        api,
+        id,
+        { kind: 'points-presence', register: false },
+        { documentId: source.document }
+      );
+      if (present !== false) return;
+    } catch (error) {
+      if (!/Receiving end does not exist/i.test(String(error))) return;
+    }
+    await store.remove(key);
+  }
+
+  async function reconnect(id: number, windowId: number) {
+    const tab = await api.tabs.get(id).catch(() => undefined);
+    if (!tab) return { error: '未找到原积分页，请打开“我的积分”后继续。' };
+    if (tab.windowId !== windowId) return { error: '请将“我的积分”移回当前窗口后继续。' };
+    if (tab.status === 'complete' && !tab.discarded) {
+      const connected = await sendToPage(
+        api,
+        id,
+        { kind: 'points-presence', register: true },
+        { frameId: 0 }
+      ).catch(() => false);
+      if (!connected)
+        return { waiting: true, opening: id, reason: '积分页未连接，请确认登录并刷新“我的积分”后继续。' };
+    }
+    return { waiting: true, opening: id };
+  }
+
   async function pointsTabs(windowId: number) {
     const sources = [];
     for (const [, record] of await entries('points:')) {
@@ -52,14 +88,15 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
     const sources = await pointsTabs(windowId);
     const source = sources[0];
     if (!source) {
+      const known = msg.opening ?? msg.tabId;
+      if (known !== undefined) return reconnect(known, windowId);
       if (msg.allowOpen) {
-        const points = new URL(sender.url);
+        const points = new URL('.', sender.url);
         points.hash = POINTS;
         if ((await gate(id, job, true)) !== 'running') return false;
         const tab = await api.tabs.create({ windowId, active: false, url: points.href });
         return { waiting: true, opening: tab.id };
       }
-      if (msg.opening) return { waiting: true };
       return { error: '同一窗口未找到积分页，请打开“我的积分”后继续。' };
     }
     if (sources.length > 1) return { error: '同一窗口有多个积分页，请只保留本次使用的一个，再继续。' };
@@ -77,12 +114,12 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
         { kind: 'query-points', range: msg.range, scope: job.scope },
         { documentId: source.document }
       );
-      if ('waiting' in result) return { waiting: true, reason: result.reason };
+      if ('waiting' in result) return { waiting: true, opening: source.id, reason: result.reason };
       if ('error' in result) return { error: result.error };
       if (result) return { date: result.date, total: result.total, range: result.range, tabId: source.id };
     } catch {}
-    return { waiting: true, opening: source.id };
+    return reconnect(source.id, windowId);
   }
 
-  return { scoreSource, readScore };
+  return { scoreSource, readScore, verifySource };
 }

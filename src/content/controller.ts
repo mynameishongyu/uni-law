@@ -44,6 +44,14 @@ export function startContent(ctx: Context, createPanel: typeof mountPanel, servi
     reply: (data: unknown) => void
   ) => {
     if (msg.kind === 'list-presence') reply(platform.isList(new URL(location.href)));
+    if (msg.kind === 'points-presence') {
+      const present = platform.inApp(new URL(location.href)) && points.onPoints();
+      if (present && msg.register) {
+        request('points-ready').then(reply);
+        return true;
+      }
+      reply(present);
+    }
     if (msg.kind === 'query-points') {
       points.queryScore(msg).then(reply, () => reply({ error: '未能读取“我的积分”查询结果。' }));
       return true;

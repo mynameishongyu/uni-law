@@ -209,6 +209,48 @@ for (const mode of ['新增', '总分'] as const) {
   });
 }
 
+test('积分页更新浏览器历史后仍复用原页，只查一次起始分', async ({ extension }) => {
+  const { page, points, panel, opened } = extension;
+  const worker = await extensionWorker(page);
+  await until('积分页已连接', () =>
+    worker.evaluate(async () =>
+      Object.keys(await chrome.storage.session.get(null)).some(k => k.startsWith('points:'))
+    )
+  );
+  await points.evaluate(() => history.replaceState({}, '', location.href));
+  await panel.setTarget('90');
+  await panel.selectGoalMode('总分');
+  await panel.press('开始');
+  await expect(points.locator('#btn1')).toHaveAttribute('data-queries', '1', { timeout: 6000 });
+  await panel.expectText('已达标');
+  expect(opened).toHaveLength(0);
+});
+
+test('等待起始分时连接记录丢失，原积分页重新登记且不重复查询', async ({ extension }) => {
+  const { points, page, panel, opened } = extension;
+  const type = points.locator('.ant-select-selection-item');
+  await type.evaluate(el => {
+    el.textContent = '';
+  });
+  await panel.setTarget('90');
+  await panel.selectGoalMode('总分');
+  await panel.press('开始');
+  await panel.expectText('等待“我的积分”页面就绪');
+  const worker = await extensionWorker(page);
+  const [key] = await worker.evaluate(async () =>
+    Object.keys(await chrome.storage.session.get(null)).filter(k => k.startsWith('points:'))
+  );
+  if (!key) throw new Error('未找到已登记的积分页');
+  await worker.evaluate(key => chrome.storage.session.remove(key), key);
+  await type.evaluate(el => {
+    el.textContent = '全部积分';
+  });
+  await panel.expectText('已达标');
+  expect(await worker.evaluate(async key => !!(await chrome.storage.session.get(key))[key], key)).toBe(true);
+  await expect(points.locator('#btn1')).toHaveAttribute('data-queries', '1');
+  expect(opened).toHaveLength(0);
+});
+
 test('积分表单延迟填充时等待，其他区域加载不阻塞起始查分', async ({ extension }) => {
   const { points, panel, opened } = extension;
   const date = points.locator('.ant-picker-range input').last();
