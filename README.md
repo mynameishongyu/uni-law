@@ -20,9 +20,7 @@
 
 <h3 align="center"><a href="https://github.com/mynameishongyu/uni-law/releases/latest"><ins>下载 uni-law</ins></a> &nbsp;·&nbsp; <a href="docs/usage.md"><ins>查看使用指南 →</ins></a></h3>
 
-<p align="center">
-  <img src="docs/assets/uni-law.png" width="960" alt="uni-law 运行在模拟文章列表左下角，本次新增 10 分，距离目标还差 15 分">
-</p>
+https://github.com/user-attachments/assets/7e26b5ef-c711-42b7-b2bb-0f43956d2727
 
 ## 功能特性
 
