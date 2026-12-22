@@ -1,7 +1,6 @@
 'use strict';
 
 globalThis.UniLaw.session = (() => {
-  // 每个列表文档只拥有自己的任务和后台页。会话存储可跨 service worker 休眠保留。
   const store = chrome.storage.session;
   const jobKey = id => 'job:' + id;
   const childKey = id => 'child:' + id;
@@ -9,7 +8,6 @@ globalThis.UniLaw.session = (() => {
   const get = async key => (await store.get(key))[key];
   const put = (key, value) => store.set({ [key]: value });
 
-  // 创建、认领、回收和统计串行提交，避免新页先于所有权记录到达或重复结算。
   let tail = Promise.resolve();
   function ordered(fn) {
     const result = tail.then(fn);
@@ -43,10 +41,8 @@ globalThis.UniLaw.session = (() => {
     await store.remove(key);
     if (job && job.run === rec.run) await globalThis.UniLaw.progress.settled(job);
   }
-  // 慢查询只等当前写入完成，不阻塞后续的用户接管和任务清理。
   const afterWrites = fn => tail.then(fn);
 
-  // 列表是唯一开关。每次操作前询问原文档，切换栏目、暂停或列表消失时不再执行。
   async function gate(owner, job, score = false) {
     try {
       const mode = await chrome.tabs.sendMessage(
@@ -56,7 +52,6 @@ globalThis.UniLaw.session = (() => {
       );
       return mode === 'running' || mode === 'paused' ? mode : 'stopped';
     } catch {
-      // 列表重载或被回收时文档暂不可达，保留在途详情，但禁止操作。
       return 'paused';
     }
   }

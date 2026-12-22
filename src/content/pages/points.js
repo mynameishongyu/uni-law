@@ -35,7 +35,6 @@ globalThis.UniLaw.points = (() => {
   const onPoints = () => location.hash.split('?')[0] === POINTS;
   const filterHelp = '请在“我的积分”选择截至今天的区间和“全部积分”，查询后继续。';
 
-  // 看见一次查询结果更新后才允许推进。未更新的旧数字不能作本次回执。
   let querying = false;
   async function queryScore({ kind, range, scope }) {
     if (!onPoints()) return { error: '积分页已离开，请检查后继续。' };

@@ -13,7 +13,6 @@ function runtimeFiles(root, manifest) {
     ...manifest.content_scripts.flatMap(entry => entry.js),
     manifest.background.service_worker,
   ]);
-  // 清单只列出后台入口，importScripts 加载的模块也要随包发布。
   for (const name of globSync('src/background/**/*.js', { cwd: root })) {
     files.add(name.split(sep).join('/'));
   }
@@ -40,7 +39,6 @@ export async function build(directory) {
 
   const zip = new JSZip();
   for (const name of runtimeFiles(root, manifest)) {
-    // 固定时间、权限和文件顺序，让同一份源码的构建结果可复现。
     zip.file(`uni-law/${name}`, readSource(root, name), {
       createFolders: false,
       date: new Date('1980-01-01T00:00:00Z'),

@@ -5,7 +5,6 @@ globalThis.UniLaw.scoreTabs = (() => {
   const { inApp, isList, POINTS } = platform;
   const { store, get, put, jobKey, pointsKey, gate } = session;
 
-  // 积分页只登记自身标签和文档，不需要读取浏览器里的其他网页。
   async function scoreSource(msg, sender) {
     const url = new URL(sender.url),
       key = pointsKey(sender.tab.id);
@@ -34,12 +33,9 @@ globalThis.UniLaw.scoreTabs = (() => {
       try {
         const tab = await chrome.tabs.get(record.id);
         if (tab?.windowId === windowId) sources.push({ ...record, discarded: tab.discarded });
-      } catch {
-        /* 关闭标签页时由 onRemoved 清理 */
-      }
+      } catch {}
     }
     if (!sources.length) {
-      // 启动或恢复时最多补开一次，积分页留给用户核对。
       if (msg.allowOpen) {
         const points = new URL(sender.url);
         points.hash = POINTS;
@@ -67,9 +63,7 @@ globalThis.UniLaw.scoreTabs = (() => {
       if (result?.waiting) return { waiting: true };
       if (result?.error) return { error: result.error };
       if (result) return { date: result.date, total: result.total, range: result.range, tabId: source.id };
-    } catch {
-      /* 异步查询期间刷新或离开积分页 */
-    }
+    } catch {}
     return { waiting: true, opening: source.id };
   }
 

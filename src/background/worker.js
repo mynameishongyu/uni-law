@@ -1,6 +1,5 @@
 'use strict';
 
-// 启动时同步注册消息和标签页事件，后台重新唤醒后从 session 恢复。
 importScripts('../shared/platform.js', 'session.js', 'progress.js', 'points.js');
 
 const { platform, session, scoreTabs, progress } = globalThis.UniLaw;
@@ -117,7 +116,6 @@ async function listCommand(msg, sender) {
   try {
     tab = await chrome.tabs.create({ windowId, active: false, url: url.href });
   } catch {
-    // 浏览器明确拒绝创建标签页时，继续任务仍可重试该文章。
     await rollback();
     return false;
   }
@@ -194,7 +192,6 @@ async function handle(msg, sender) {
   return false;
 }
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
-  // 查询 UI 可能需要数秒，不占住后台页的接管、退出和清理队列。
   const enqueue = msg.kind === 'score' ? afterWrites : ordered;
   enqueue(() => handle(msg, sender)).then(reply, () => reply(false));
   return true;

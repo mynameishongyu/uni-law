@@ -1,6 +1,5 @@
 'use strict';
 
-// 隔离脚本和后台各有自己的命名空间，主页面脚本不加载此文件。
 globalThis.UniLaw = (() => {
   const LIST = '#/publicityPage/more/';
   const DETAIL = '#/publicity/operationsManagement/review/';

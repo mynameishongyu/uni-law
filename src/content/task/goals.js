@@ -1,11 +1,9 @@
 'use strict';
 
 globalThis.UniLaw.goals = (() => {
-  // 按北京时间确定任务日期。积分计算不依赖页面结构或浏览器接口。
   const today = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
   const equalRange = (a, b) => a && b && a.start === b.start && a.end === b.end;
 
-  // 同一任务的基线只取一次。核对结果和达标判断共用一个数值。
   function newGoal(input, kind) {
     const value = input.trim().replace(/，/g, ',');
     if (!value) return null;
@@ -33,7 +31,6 @@ globalThis.UniLaw.goals = (() => {
     g.base ??= score.total;
     g.total = score.total;
     g.checkedAt = Date.now();
-    // 分数可能延迟入账。无变化时再查一次，已读已赞的文章也可能没有新增。
     g.check = g.check === 'article' && unchanged ? 'retry' : '';
     g.after = g.check ? Date.now() + 2200 : 0;
     return '';
