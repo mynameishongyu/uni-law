@@ -5,7 +5,6 @@ const path = require('node:path');
 const vm = require('node:vm');
 const { webcrypto } = require('node:crypto');
 const manifest = require('../manifest.json');
-// 相对于清单的匹配路径解析站点目录，不对通配符做字符串替换。
 const appBase = new URL('.', manifest.content_scripts[0].matches[0]).href;
 
 const root = path.resolve(__dirname, '..');
@@ -15,7 +14,6 @@ function run(ctx, file) {
   vm.runInContext(read(file), ctx, { filename: file });
 }
 
-// 用清单里的实际顺序执行脚本。每次测试都创建独立的文档和命名空间。
 function content(hash = '#/other') {
   const url = new URL(hash, appBase);
   const events = {};

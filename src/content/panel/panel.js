@@ -1,6 +1,5 @@
 'use strict';
 
-// 只负责面板显示和用户操作。任务状态由 runner 传入。
 globalThis.UniLaw.createPanel = function createPanel(
   { name, short_name: shortName = name, version },
   { controlTask, stopTask, clearInputError, historyRequest }
@@ -40,7 +39,6 @@ globalThis.UniLaw.createPanel = function createPanel(
     button.title = label;
     button.setAttribute('aria-label', label);
   };
-  // 每秒刷新时只更新变化的内容，保留焦点、输入光标和已展开的记录。
   function button(el, glyph, label) {
     if (el.dataset.icon !== glyph) {
       el.dataset.icon = glyph;

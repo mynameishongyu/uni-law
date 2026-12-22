@@ -1,4 +1,3 @@
-// 仅解析本次标题点击。优先读取真实链接，事件型标题兼容异步 window.open。
 (() => {
   'use strict';
   const list = '#/publicityPage/more/';
@@ -31,7 +30,7 @@
         const u = new URL(String(raw), document.baseURI);
         if (u.origin === location.origin && u.pathname === '/web/' && u.hash.startsWith(detail))
           return u.href;
-      } catch { /* 无效链接交由列表暂停并提示 */ }
+      } catch {}
       return '';
     }
     function take(url) {
@@ -41,7 +40,6 @@
     }
     function capture(...args) {
       const url = target(args[0]);
-      // 异步等待期间，无关窗口仍按页面原有逻辑打开。
       if (ended || (!clicking && !url)) return original.apply(window, args);
       take(url);
       return null;

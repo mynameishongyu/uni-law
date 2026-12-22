@@ -1,6 +1,5 @@
 'use strict';
 
-// 内容脚本入口。只有列表页会创建面板，同一文档内切换路由时复用该面板。
 (() => {
   const { platform, runtime, list, detail, points, createRunner, createPanel } = globalThis.UniLaw;
   const { LIST, DETAIL, POINTS } = platform;
@@ -35,7 +34,6 @@
     const account = runtime.account();
     if (connection && account === connection.account) return;
     if (connection) {
-      // 切换账号时立即隐藏上一账号的状态，保留它独立的进度。
       runner.suspend();
       ui.reset();
     }
@@ -61,7 +59,6 @@
 
   function syncRoute() {
     if (route === location.hash) return;
-    // 任务正在切换栏目时，保留同一列表文档的进度。
     if (runner.isMoving() && location.hash.startsWith(LIST)) {
       route = location.hash;
       return;
@@ -119,7 +116,6 @@
     e => {
       if (!runner.isActive() || !e.isTrusted) return;
       const { task } = runner.state();
-      // 自动定位失败后，允许用户在原列表手动定位，再由恢复流程复核内容。
       if (task.restoring && task.mode === 'paused') return;
       if (list.inMenu(e.target)) runner.stop('手动选择了栏目，原任务已停止。');
       if (e.target.closest?.('.ant-pagination li:not(.ant-pagination-options)'))

@@ -11,7 +11,6 @@ globalThis.UniLaw.detail = (() => {
     return items.length === 1 ? items[0] : null;
   }
 
-  // 详情只接受后台登记的文档。用户接管、切换文章或操作结果不明时不再自动点击。
   function release(d) {
     if (!d || d.released) return;
     d.released = true;

@@ -4,14 +4,12 @@ globalThis.UniLaw.list = (() => {
   const { text, visible, compact, shown, spinning, disabled } = globalThis.UniLaw.runtime;
   const header = '.publicity-more-right-cart-list-header';
 
-  // 标题可含 SVG、图标或空节点。已读标记不参与文章匹配。
   const read = h => /(^|\s)已读$/.test(text(h)) || [...h.children].some(c => text(c) === '已读');
   const name = h =>
     text(h)
       .replace(/\s*已读\s*$/, '')
       .trim();
 
-  // 平台同名条目按“分组 + 栏目”区分。只查左侧栏目卡片，不触碰页面其他菜单。
   const card = '.publicity-more-left-cart';
   const group = card + '-column';
   const item = group + '-list-item';
@@ -127,7 +125,6 @@ globalThis.UniLaw.list = (() => {
     return !crumbs.length || (crumbs.includes(section) && crumbs.includes(label));
   }
 
-  // 与主页面脚本约定事件名。每次解析后立即移除文章地址。
   function getTarget(h) {
     const attr = 'data-uni-law-destination';
     return new Promise(resolve => {

@@ -1,7 +1,6 @@
 'use strict';
 
 globalThis.UniLaw.panelTemplate = (() => {
-  // Lucide 1.8.0，许可见 icons/LUCIDE-LICENSE.txt。所有图形随扩展打包。
   const icons = {
     History: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4 0v5l3 2"/>',
     Trash: '<path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>',
@@ -16,7 +15,7 @@ globalThis.UniLaw.panelTemplate = (() => {
   };
   const icon = key =>
     `<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${icons[key]}</svg>`;
-  const markup = /* html */ `
+  const markup = `
     <style>${globalThis.UniLaw.panelStyles}</style>
     <section lang="zh-CN">
       <div class="sr" role="status" id="out"></div>

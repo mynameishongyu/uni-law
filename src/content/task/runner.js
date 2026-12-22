@@ -1,6 +1,5 @@
 'use strict';
 
-// 定时器只属于当前文档。后台负责持久化进度，接管时必须先核对原列表。
 globalThis.UniLaw.createRunner = function createRunner({ render, repaint }) {
   const { platform, list, runtime, goals, createNavigation, recovery } = globalThis.UniLaw;
   const { LIST, detailId, maxPending } = platform;
@@ -117,7 +116,6 @@ globalThis.UniLaw.createRunner = function createRunner({ render, repaint }) {
     if (t.restoring) t.restoring = { since: Date.now() };
     if (!t.goal) t.day = goals.today();
     if (t.goal) {
-      // 继续时保留原基线，允许重新连接用户修正后的积分页。
       t.goal.check = 'resume';
       t.goal.tabId = null;
       t.goal.reloading = t.goal.triedOpen = false;
@@ -135,7 +133,6 @@ globalThis.UniLaw.createRunner = function createRunner({ render, repaint }) {
       }
     }
     t.waitRead = t.invalidAt = 0;
-    // 翻页超时后，如果仍在原页，继续时允许重新发起翻页，不重复处理文章。
     if (t.transition?.timedOut && s.valid && samePage(t, s)) t.transition = null;
     if (t.transition) {
       t.transition.at = Date.now();
@@ -219,7 +216,6 @@ globalThis.UniLaw.createRunner = function createRunner({ render, repaint }) {
       finish(t);
       return;
     }
-    // 恢复时的查分只能解锁在途文章，仍须在它返回后再查一次才能派发下一篇。
     if (t.stats.pending) g.check = 'article';
     g.fresh = true;
     t.hint = g.check ? '等待积分入账后复查' : '已核对积分，继续本次任务';
@@ -243,7 +239,6 @@ globalThis.UniLaw.createRunner = function createRunner({ render, repaint }) {
       pause(t, '未识别到有效文章编号，请核对详情地址。');
       return;
     }
-    // 以文章 ID 去重，同名不同文仍可独立核对。收到后台回执后才移动游标。
     if (!t.seen.has(id)) {
       const ok = await request('open', { run: t.run, page: t.page, column: t.place?.label, url, title });
       if (!ok) {
@@ -336,7 +331,6 @@ globalThis.UniLaw.createRunner = function createRunner({ render, repaint }) {
     }
     if (t.goal) t.goal.fresh = false;
     if (t.multi && !t.place && !identifyColumn(t)) return;
-    // 保留原列表索引。解析链接可能触发标题点击，须在此之前跳过已读项。
     if (!t.includeRead) {
       while (t.cursor < t.size && s.readFlags[t.cursor]) t.cursor++;
     }
@@ -373,7 +367,6 @@ globalThis.UniLaw.createRunner = function createRunner({ render, repaint }) {
       });
   }
 
-  // 消息或定时器可能刚刚改变任务状态，只响应画面上对应的操作。
   function control(expected, settings) {
     if ((task?.mode || 'idle') !== expected) return;
     if (expected === 'running') pause(task, '手动暂停，已保留第 ' + task.page + ' 页的进度。');

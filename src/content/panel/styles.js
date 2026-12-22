@@ -1,7 +1,6 @@
 'use strict';
 
-// 样式只在面板的 Shadow DOM 内生效。
-globalThis.UniLaw.panelStyles = /* css */ `
+globalThis.UniLaw.panelStyles = `
 :host { color-scheme:light; }
 *, *::before, *::after { box-sizing:border-box; }
 [hidden] { display:none !important; }
@@ -28,7 +27,6 @@ header button:focus-visible { outline-color:#84f7dd; }
 .row { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .truncate { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0; }
 
-/* 标题栏与进度 */
 .top { background:radial-gradient(ellipse at 110% 0%,#1a555e99,transparent 75%),
   linear-gradient(118deg,#10263b,#12374a); color:#fff; flex:none; }
 header { display:flex; align-items:center; gap:5px; padding:11px 11px 9px var(--pad); }
@@ -64,7 +62,6 @@ header button:hover { background:#ffffff18; color:#fff; }
 #period { white-space:nowrap; }
 #caption { flex:none; }
 
-/* 折叠状态 */
 #mini { display:none; font-size:12px; color:#bcf9eb; text-align:right; flex:1; padding-left:4px; }
 .folded { border-radius:15px; width:min(252px,94vw); }
 .folded:not([data-action=""]) { width:min(294px,94vw); }
@@ -77,7 +74,6 @@ header button:hover { background:#ffffff18; color:#fff; }
 .folded #toggle svg { transform:rotate(180deg); }
 #quick { color:#84f7dd; background:#ffffff10; }
 
-/* 任务配置 */
 footer { display:flex; flex-direction:column; min-height:0; }
 .content { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
   padding:16px var(--pad) 0; display:grid; grid-template-columns:minmax(0,1fr); grid-auto-rows:max-content; gap:13px; }
@@ -107,7 +103,6 @@ footer:has(#scopeNote:not([hidden])) .actions { padding-bottom:8px; }
 .scope input:checked::before { transform:translateX(15px); }
 a { color:#006b61; text-underline-offset:3px; font-weight:550; }
 
-/* 提示与统计 */
 .note,#issues { font-size:12px; line-height:1.65; white-space:pre-line; border-radius:9px; }
 .note { color:var(--sub); }
 #help { background:#f1f6f8; padding:9px 11px; }
@@ -126,7 +121,6 @@ a { color:#006b61; text-underline-offset:3px; font-weight:550; }
 #stats #confirmed { color:var(--accent); }
 #stats #missed.hasIssues { color:#9e5306; }
 
-/* 操作区 */
 .actions { padding:5px var(--pad) 17px; display:flex; gap:10px; }
 .actions button { flex:1 1 auto; min-width:0; min-height:41px; padding:6px 7px; font-size:13px; border-radius:10px;
   background:white; border:1px solid #d3dfe5; box-shadow:0 1px 2px #1028390a; }
@@ -142,7 +136,6 @@ a { color:#006b61; text-underline-offset:3px; font-weight:550; }
 .actions svg { width:15px; height:15px; }
 [data-icon=Play] svg, [data-icon=Pause] svg, [data-icon=Square] svg { fill:currentColor; stroke-width:1.2; width:14px; height:14px; }
 
-/* 历史记录与二次确认 */
 dialog {
   --ink:#132d40; --sub:#53697a;
   font:13px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;
@@ -175,7 +168,6 @@ dialog button:hover { background:#f0f5f7; }
 #confirmClear { color:#fff; background:#ba352d; border-color:#ba352d; }
 #confirmClear:hover { background:#9e2822; }
 
-/* 动效、窗口尺寸与高对比度模式 */
 @media (prefers-reduced-motion:no-preference) {
   button,.scope input,.scope input::before,#toggle svg { transition:background-color .16s,transform .16s,border-color .16s; }
   #meter i { transition:background-color .2s,width .28s ease; }

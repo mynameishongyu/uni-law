@@ -1,12 +1,10 @@
 'use strict';
 
-// 一次只推进一个页面或栏目。等待目标列表稳定后才重置游标。
 globalThis.UniLaw.createNavigation = function createNavigation({ pause, stop, finish }) {
   const { list, runtime } = globalThis.UniLaw;
   const { disabled, visible, spinning } = runtime;
   const { gotoPage, menu: readMenu, queryButton, matchesBreadcrumb } = list;
 
-  // 重绘期间分页器缺失时 snapshot 会给出默认的第 1 页，不能据此结束或跳过任务。
   const incomplete = (t, s) =>
     !s.valid || (t.paged && !s.bar) || (t.column && !s.column) || (t.selected && !s.selected);
   const changedColumn = (t, s) =>
@@ -27,7 +25,6 @@ globalThis.UniLaw.createNavigation = function createNavigation({ pause, stop, fi
     t.hint = '正在核对第 ' + s.page + ' 页';
   }
 
-  // 刷新前记住目标页。只有页码和内容都匹配才允许继续。
   function transition(t, s, now) {
     const p = t.transition,
       flip = p.kind === 'flip';
@@ -109,7 +106,6 @@ globalThis.UniLaw.createNavigation = function createNavigation({ pause, stop, fi
     return true;
   }
 
-  // 到达当前组最后一个可见栏目时才展开，按页面顺序走到末组，不绕回。
   function nextColumn(t, s, now) {
     const menu = readMenu();
     if (menu.error) {
@@ -167,7 +163,6 @@ globalThis.UniLaw.createNavigation = function createNavigation({ pause, stop, fi
       return;
     }
     if (s.selected !== dest.key) {
-      // 组件重绘后可能再次折叠，选中项需要重新显示。
       if (!s.selected) {
         const g = readMenu().groups?.find(g => g.section === dest.section);
         if (g?.expand) expandGroup(t, dest.section, g.expand);
@@ -184,7 +179,6 @@ globalThis.UniLaw.createNavigation = function createNavigation({ pause, stop, fi
       m.stable = 0;
       return;
     }
-    // 选中样式可能先变，须等正文也完成切换。
     if (!arrived) return;
     const stamp = JSON.stringify([location.href, s.column, s.signature, s.empty]);
     if (!m.stable || stamp !== m.stamp) {

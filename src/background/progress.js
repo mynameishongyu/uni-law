@@ -1,6 +1,5 @@
 'use strict';
 
-// 只在后台的串行写队列中调用。持久化任务与历史分键，运行时的标签归属仅存本次会话。
 globalThis.UniLaw.progress = (() => {
   const { session, platform } = globalThis.UniLaw;
   const { fingerprint } = platform;
@@ -19,7 +18,6 @@ globalThis.UniLaw.progress = (() => {
     await area(job.scope).set({ [activeKey(job)]: state });
   }
 
-  // 不落盘页面链接、姓名、文章标题、DOM 或积分页文档 ID。
   async function save(job, data, initial = false) {
     const previous = initial ? null : await active(job);
     if (!initial && !previous) return false;
@@ -38,7 +36,6 @@ globalThis.UniLaw.progress = (() => {
     return true;
   }
 
-  // 先记文章编号，再创建标签页。即使原文档在回执前消失，恢复后也不会再派发这一篇。
   async function reserve(job, article) {
     const state = await active(job);
     if (!state || state.seen.includes(article)) return false;
@@ -68,12 +65,10 @@ globalThis.UniLaw.progress = (() => {
       missed: job.missed,
     };
     const update = { [key]: [row, ...rows].slice(0, 100) };
-    // 与归档一起注销进度，防止后台在两次写入间休眠后误恢复。
     if (terminal) update[activeKey(job)] = null;
     try {
       await area(job.scope).set(update);
     } finally {
-      // 即使历史写入失败，也不能把已主动停止的任务留作下次恢复。
       if (terminal) await area(job.scope).remove(activeKey(job));
     }
   }
@@ -121,13 +116,11 @@ globalThis.UniLaw.progress = (() => {
     }
   }
 
-  // 匹配原文档的标签，或在浏览器重启后接管没有活动所有者的进度。其他列表不能抢占。
   async function connect(msg, sender) {
     const { id, windowId } = sender.tab;
     const scope = msg.account ? 'account:' + (await fingerprint(msg.account)) : 'tab:' + id;
     const route = await fingerprint(sender.url);
     const old = await get(jobKey(id));
-    // 用户资料可能晚于列表加载，不能把已有账号任务降为临时任务。
     if (!msg.account && old?.scope?.startsWith('account:'))
       return { blocked: '正在等待原任务的账号信息，请确认已登录。' };
     const otherJobs = Object.entries(await store.get(null))
