@@ -1,8 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="112" height="64" viewBox="0 0 112 64">
+<svg xmlns="http://www.w3.org/2000/svg" width="116" height="64" viewBox="0 0 116 64">
   <title>uni-law</title>
   <style>
     text { fill: #1f2328; font: 600 32px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
     @media (prefers-color-scheme: dark) { text { fill: #f0f6fc; } }
   </style>
-  <text x="56" y="40" text-anchor="middle" textLength="108" lengthAdjust="spacingAndGlyphs">uni-law</text>
+  <text x="60" y="40" text-anchor="middle" textLength="108" lengthAdjust="spacingAndGlyphs">uni-law</text>
 </svg>

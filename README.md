@@ -1,7 +1,6 @@
 <p align="center">
   <a href="https://github.com/mynameishongyu/uni-law">
-    <img src="public/icons/icon-128.png" width="64" height="64" align="middle" alt="">
-    <img src="docs/assets/uni-law-wordmark.svg" width="112" height="64" align="middle" alt="uni-law">
+    <img src="public/icons/icon-128.png" width="64" height="64" align="middle" alt=""><img src="docs/assets/uni-law-wordmark.svg" width="116" height="64" align="middle" alt="uni-law">
   </a>
 </p>
 
