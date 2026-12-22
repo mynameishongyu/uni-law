@@ -14,7 +14,15 @@ export function createNavigation({ list, runtime }: Services, { pause, stop, fin
       (!incomplete(t, s) &&
         ((t.column && t.column !== s.column) || (t.selected && t.selected !== s.selected))));
 
-  function pageState(s: Snapshot) {
+  function verifiedReads(t: Task, s: Snapshot) {
+    if (t.position.kind !== 'ready' || incomplete(t, s) || changedColumn(t, s) || !samePage(t, s)) return;
+    if (t.account === runtime.account() && s.readFlags.length === t.size) return s.readFlags;
+  }
+
+  function pageState(
+    s: Snapshot,
+    { includeRead = true, stats, seen }: Partial<Pick<Task, 'includeRead' | 'stats' | 'seen'>>
+  ) {
     return {
       page: s.page,
       paged: !!s.bar,
@@ -22,6 +30,11 @@ export function createNavigation({ list, runtime }: Services, { pause, stop, fin
       signature: s.signature,
       size: s.list.length,
       cursor: 0,
+      pageChecks: {
+        confirmedBefore: stats?.confirmed ?? 0,
+        seenBefore: seen?.size ?? 0,
+        total: includeRead ? s.list.length : s.list.length - s.count,
+      },
       ready: 0,
       waitRead: 0,
       nextQuery: 0,
@@ -30,7 +43,7 @@ export function createNavigation({ list, runtime }: Services, { pause, stop, fin
     };
   }
   function bindPage(t: Task, s: Snapshot, column?: Column) {
-    Object.assign(t, pageState(s));
+    Object.assign(t, pageState(s, t));
     if (!column) return;
     t.url = location.href;
     t.column = s.column;
@@ -145,7 +158,7 @@ export function createNavigation({ list, runtime }: Services, { pause, stop, fin
       t.hint = `本栏目已核对，下一栏目「${next.label}」`;
       return;
     }
-    t.hint = `正在切换至「${next.section} · ${next.label}」`;
+    t.hint = `正在切换至「${next.label}」`;
     const { section, label, key } = next;
     t.position = { kind: 'switch', target: { section, label, key }, at: now, previous: s.firstRow };
     next.el.click();
@@ -241,6 +254,7 @@ export function createNavigation({ list, runtime }: Services, { pause, stop, fin
     pageState,
     samePage,
     changedColumn,
+    verifiedReads,
     incomplete,
     bindPage,
     transition,

@@ -1,5 +1,14 @@
-import type { HistoryRow, Job, SavedProgress, StorageRecords } from '@/types/storage';
-import { createDatabase, historyLimit } from './database';
+import { elapsedTime } from '@/task/state';
+import {
+  type HistoryRow,
+  historyLimit,
+  type Job,
+  type SavedProgress,
+  type StorageRecords,
+} from '@/types/storage';
+import { createDatabase } from './database';
+
+type TaskKey = Pick<Job, 'scope' | 'run'>;
 
 export function createStorage(store: typeof chrome.storage.session, db = createDatabase()) {
   const jobKey = (id: number) => `job:${id}` as const;
@@ -7,7 +16,7 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
   const pointsKey = (id: number) => `points:${id}` as const;
   const clientKey = (id: number) => `client:${id}` as const;
   const historyKey = (scope: string) => `history:${scope}` as const;
-  const activeKey = (job: Job) => `progress:${job.scope}:${job.run}` as const;
+  const activeKey = (job: TaskKey) => `progress:${job.scope}:${job.run}` as const;
   const temporary = (scope: string) => scope.startsWith('tab:');
 
   async function get<K extends keyof StorageRecords>(key: K): Promise<StorageRecords[K] | undefined> {
@@ -17,15 +26,24 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
   const put = <K extends keyof StorageRecords>(key: K, value: StorageRecords[K]) =>
     store.set({ [key]: value });
 
+  // 旧浏览器缺少 getKeys，保留一次全量读取的兼容路径。
+  async function keys(prefix: string) {
+    const names =
+      typeof store.getKeys === 'function' ? await store.getKeys() : Object.keys(await store.get(null));
+    return names.filter(key => key.startsWith(prefix));
+  }
+
   async function entries<K extends keyof StorageRecords>(prefix: K) {
-    const records = await store.get(null);
+    const names = typeof store.getKeys === 'function' ? await keys(prefix) : null;
+    if (names?.length === 0) return [];
+    const records = await store.get(names);
     return Object.entries(records).filter(([key, value]) => key.startsWith(prefix) && value != null) as [
       string,
       StorageRecords[K],
     ][];
   }
 
-  async function active(job: Job) {
+  async function active(job: TaskKey) {
     if (temporary(job.scope)) return get(activeKey(job));
     return (await db.progress.get([job.scope, job.run]))?.state;
   }
@@ -49,8 +67,13 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
   }
 
   async function write(job: Job, state: SavedProgress, row?: HistoryRow, terminal = false) {
-    const { scope, run, confirmed, missed } = job;
-    Object.assign(state, { confirmed, missed });
+    const { scope, run, confirmed, missed, outcomes } = job;
+    Object.assign(state, { confirmed, missed, outcomes });
+    if (state.runningSince !== undefined) {
+      const now = state.interruptedAt ?? Date.now();
+      state.elapsedMs = elapsedTime(state, now);
+      state.runningSince = state.mode === 'running' && !state.interruptedAt ? now : undefined;
+    }
     if (temporary(scope)) {
       const update: StorageRecords = {};
       update[activeKey(job)] = terminal ? null : state;
@@ -58,12 +81,12 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
       try {
         await store.set(update);
       } catch (error) {
+        if (terminal && !state.ending) await store.remove(activeKey(job));
         if (terminal || !row || state.mode !== 'paused') throw error;
         await put(activeKey(job), state);
         return { historyFailed: true } as const;
-      } finally {
-        if (terminal) await store.remove(activeKey(job));
       }
+      if (terminal) await store.remove(activeKey(job));
       return;
     }
     if (!row) {
@@ -82,7 +105,8 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
         await db.progress.put({ scope, state });
         return { historyFailed: true } as const;
       }
-      if (terminal) await db.progress.delete([scope, run]);
+      // 有结束标记时保留事务回滚后的记录供重试，旧版没有标记时仍优先防止恢复。
+      if (terminal && !state.ending) await db.progress.delete([scope, run]);
       throw error;
     }
   }
@@ -91,6 +115,7 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
     store,
     get,
     put,
+    keys,
     entries,
     jobKey,
     childKey,

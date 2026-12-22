@@ -1,5 +1,5 @@
-import { HistoryIcon, Trash2, X } from 'lucide-react';
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
+import { Trash2 } from 'lucide-react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -9,45 +9,78 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogPortal,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import type { Connection } from '@/panel/view-model';
+import { DialogDescription } from '@/components/ui/dialog';
+import { PanelDialogHeader } from '@/panel/components/dialog-header';
+import { historyView } from '@/panel/view-model';
 import type { HistoryData, HistoryRequest } from '@/protocol';
-import type { HistoryRow } from '@/types/storage';
+import { type HistoryRow, historyLimit } from '@/types/storage';
 
-type RequestProps = { request: HistoryRequest };
-
-function Record({ row }: { row: HistoryRow }) {
+function HistoryItem({ row, now }: { row: HistoryRow; now: Date }) {
+  const { position, status, time, outcomes, note } = historyView(row, now);
   return (
-    <li className="space-y-1 py-3 text-xs leading-relaxed text-muted-foreground">
-      <div className="flex items-center justify-between gap-2">
-        <strong className="text-foreground">{row.status}</strong>
-        <time>{new Date(row.at).toLocaleString('zh-CN', { hour12: false })}</time>
+    <li className="pt-3.5 pb-[15px] text-xs leading-5 text-muted-foreground tabular-nums">
+      <div className="flex items-center gap-2 max-[395px]:gap-1.5 max-[345px]:flex-wrap">
+        <strong
+          title={position}
+          className="flex min-w-0 items-center whitespace-pre text-[13px] font-semibold text-foreground max-[345px]:text-xs"
+        >
+          {row.column && <span className="truncate">{row.column}</span>}
+          <span className="shrink-0">{`${row.column ? ' · ' : ''}第 ${row.page} 页`}</span>
+        </strong>
+        <Badge variant="secondary" className="rounded-sm px-1.5 text-[11px] font-normal text-foreground/90">
+          {status}
+        </Badge>
+        <time
+          className="ml-auto shrink-0 whitespace-nowrap max-[395px]:text-[11px]"
+          dateTime={time.iso}
+          title={time.title}
+        >
+          {time.short}
+        </time>
       </div>
-      <p className="font-semibold text-foreground">
-        {`${row.column ? `${row.column} · ` : ''}第 ${row.page} 页`}
-      </p>
-      <p>{row.reason}</p>
-      <p>{`已确认 ${row.confirmed} 篇 · 未确认 ${row.missed} 篇`}</p>
+      {outcomes ? (
+        <div className="mt-2 grid grid-cols-3 gap-1 max-[345px]:text-center">
+          {[
+            ['新增阅读', `${outcomes.reads} 篇`],
+            ['新增点赞', `${outcomes.likes} 次`],
+            ['新增积分', outcomes.points],
+          ].map(([label, value]) => (
+            <span key={label} className="min-w-0 even:text-center min-[346px]:last:text-right">
+              {label}{' '}
+              <b className="inline-block max-w-full text-[13px] font-semibold text-foreground max-[345px]:block">
+                {value}
+              </b>
+            </span>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-1.5 flex flex-wrap gap-x-3.5 max-[345px]:gap-x-2">
+          <span>已确认 {row.confirmed} 篇</span>
+          <span>未确认 {row.missed} 篇</span>
+          <span className="ml-auto">旧版记录</span>
+        </p>
+      )}
+      {note && <p className="mt-1.5">{note}</p>}
     </li>
   );
 }
 
-function HistoryContent({ request, back }: RequestProps & { back: RefObject<HTMLButtonElement | null> }) {
+export function HistoryContent({
+  request,
+  back,
+}: {
+  request: HistoryRequest;
+  back: RefObject<HTMLButtonElement | null>;
+}) {
   const cancel = useRef<HTMLButtonElement>(null);
   const [data, setData] = useState<HistoryData | null>(null);
   const [message, setMessage] = useState('正在读取历史记录…');
   const [confirming, setConfirming] = useState(false);
   const [clearing, setClearing] = useState(false);
   const temporary = data?.scope.startsWith('tab:');
+  const now = new Date();
 
   useEffect(() => {
     let current = true;
@@ -75,11 +108,10 @@ function HistoryContent({ request, back }: RequestProps & { back: RefObject<HTML
 
   return (
     <>
-      <div className="flex items-center gap-2">
-        <DialogTitle className="mr-auto text-lg font-semibold">历史记录</DialogTitle>
+      <PanelDialogHeader title="历史记录" back={back}>
         {!!data?.rows.length && (
           <AlertDialog open={confirming} onOpenChange={setConfirming}>
-            <AlertDialogTrigger render={<Button variant="ghost" size="sm" />}>
+            <AlertDialogTrigger render={<Button variant="ghost" size="sm" className="gap-1.5 text-[13px]" />}>
               <Trash2 />
               清空历史
             </AlertDialogTrigger>
@@ -104,73 +136,21 @@ function HistoryContent({ request, back }: RequestProps & { back: RefObject<HTML
             </AlertDialogContent>
           </AlertDialog>
         )}
-        <DialogClose ref={back} render={<Button variant="ghost" size="icon-sm" />} aria-label="关闭历史记录">
-          <X />
-        </DialogClose>
-      </div>
-      <DialogDescription className="text-xs">
-        {data &&
-          (temporary
-            ? '未识别到账号，仅保留本标签页最近 100 条记录。'
-            : '仅在本机保存当前账号最近 100 条记录。')}
+      </PanelDialogHeader>
+      <DialogDescription className="text-xs leading-[18px] text-balance max-[345px]:text-[11px]">
+        仅保留最近{historyLimit}条记录
       </DialogDescription>
-      <div className="min-h-0 overflow-auto overscroll-contain border-t">
+      <div className="min-h-0 min-w-0 overflow-auto overscroll-contain border-t">
         <p role="status" className="py-6 text-center text-muted-foreground empty:hidden">
           {message}
         </p>
         <ol className="divide-y">
           {data?.rows.map((row, index) => (
             // biome-ignore lint/suspicious/noArrayIndexKey: 弹窗展示不可变快照，记录允许时间和内容完全重复，仅支持整批清空。
-            <Record key={index} row={row} />
+            <HistoryItem key={index} row={row} now={now} />
           ))}
         </ol>
       </div>
     </>
-  );
-}
-
-export function HistoryTrigger({ connection }: { connection: Connection }) {
-  return (
-    <DialogTrigger
-      id="history-trigger"
-      render={<Button variant="ghost" size="sm" className="ml-auto px-1.5 text-xs" />}
-      disabled={!connection.ready}
-      aria-label="历史记录"
-      title={connection.temporary ? '历史记录（仅本标签页）' : '历史记录'}
-    >
-      <HistoryIcon />
-      历史
-    </DialogTrigger>
-  );
-}
-
-export function HistoryDialog({
-  request,
-  container,
-  children,
-}: RequestProps & {
-  container: HTMLElement;
-  children: ReactNode;
-}) {
-  const back = useRef<HTMLButtonElement>(null);
-  const [revision, setRevision] = useState(0);
-  return (
-    <Dialog
-      onOpenChange={open => {
-        if (open) setRevision(n => n + 1);
-      }}
-    >
-      <DialogPortal container={container} keepMounted>
-        {children}
-        <DialogContent
-          initialFocus={back}
-          showCloseButton={false}
-          finalFocus={() => container.querySelector<HTMLButtonElement>('#history-trigger')}
-          className="max-h-[88dvh] w-[min(390px,92vw)] grid-rows-[auto_auto_minmax(0,1fr)] gap-2 data-[nested-dialog-open]:invisible"
-        >
-          <HistoryContent key={revision} request={request} back={back} />
-        </DialogContent>
-      </DialogPortal>
-    </Dialog>
   );
 }

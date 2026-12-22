@@ -1,16 +1,24 @@
-import type { CheckpointResult, Goal, HistoryRow, ProgressSnapshot, SavedProgress } from '@/types/storage';
+import type { Ending } from '@/types/archive';
+import type { ArticleLink, Goal, HistoryRow, ProgressSnapshot, SavedProgress } from '@/types/storage';
 
-export type Stats = { pending: number; confirmed: number; missed: number; records?: string[] };
+export type Stats = Pick<SavedProgress, 'confirmed' | 'missed' | 'outcomes'> & {
+  pending: number;
+  records?: ArticleLink[];
+};
 type Status = Stats & { seen?: string[] };
+export type CheckpointResult =
+  | boolean
+  | { blocked: string }
+  | { historyFailed: true; stats?: Stats }
+  | { historyFailed?: never; stats: Stats };
 export type Restored = { saved: SavedProgress; stats: Stats };
 export type ConnectionResult = { temporary?: boolean; blocked?: string } & (
   | Restored
   | { saved?: never; stats?: never }
 );
 export type Range = NonNullable<Goal['range']>;
-type ScoreQuery = { mode: Goal['kind']; range?: Range };
 export type Score = { total: number; date: string; range: Range };
-type PendingScore = { waiting: true; opening?: number; reloading?: boolean };
+type PendingScore = { waiting: true; opening?: number; reloading?: boolean; reason?: string };
 export type Failure = { error: string };
 type Running = { run: string };
 type SnapshotMessage = Running & { state: ProgressSnapshot };
@@ -21,20 +29,21 @@ type Mode = 'running' | 'paused' | 'stopped';
 export interface ToBackground {
   connect: [Account & { discarded?: boolean }, ConnectionResult];
   start: [SnapshotMessage, true | Failure];
-  status: [Running & { known: number; uncertain?: string }, Status];
-  checkpoint: [SnapshotMessage, CheckpointResult];
-  open: [Running & { url: string; title: string; column?: string; page: string }, true | null];
-  end: [Running & { reason: string; status?: string }, boolean];
+  status: [Running & { known: number; uncertain?: string; readFlags?: boolean[] }, Status];
+  checkpoint: [SnapshotMessage & { readFlags?: boolean[] }, CheckpointResult];
+  open: [Running & ArticleLink & { unreadIndex?: number }, true | null];
+  'prepare-end': [Running & Ending, boolean];
+  end: [Running & Ending, boolean];
   history: [undefined, HistoryData];
   'clear-history': [{ scope: string; confirmed: true }, boolean];
   claim: [Account, true | 'waiting'];
   check: [Account, Mode];
   release: [undefined, boolean];
-  close: [Account, true | 'paused'];
+  close: [Account & { liked: boolean }, true | 'paused'];
   'points-ready': [undefined, boolean];
   'points-leave': [undefined, boolean];
   score: [
-    Running & ScoreQuery & { tabId?: number; opening?: number; allowOpen: boolean; reloading?: boolean },
+    Running & { range?: Range; tabId?: number; opening?: number; allowOpen: boolean; reloading?: boolean },
     (Score & { tabId: number }) | PendingScore | Failure,
   ];
 }
@@ -42,7 +51,7 @@ export interface ToPage {
   authorize: [Running & { score: boolean }, Mode];
   'list-presence': [undefined, boolean];
   'confirm-close': [{ url: string }, boolean];
-  'query-points': [ScoreQuery & { scope: string }, Score | PendingScore | Failure];
+  'query-points': [{ scope: string; range?: Range }, Score | PendingScore | Failure];
 }
 export type Command<K extends keyof ToBackground = keyof ToBackground> = {
   [P in K]: { kind: P; pageHash?: string } & (ToBackground[P][0] extends undefined
@@ -61,7 +70,7 @@ export type RequestBackground<Keys extends keyof ToBackground = keyof ToBackgrou
 export type HistoryRequest = RequestBackground<'history' | 'clear-history'>;
 export type Sender = { tab: { id: number; windowId: number }; documentId: string; url: string };
 export type ListMessage = Command<
-  'start' | 'checkpoint' | 'open' | 'end' | 'connect' | 'status' | 'history' | 'clear-history'
+  'start' | 'checkpoint' | 'open' | 'prepare-end' | 'end' | 'connect' | 'status' | 'history' | 'clear-history'
 >;
 
 export function sendToPage<K extends keyof ToPage>(

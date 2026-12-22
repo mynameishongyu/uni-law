@@ -11,7 +11,7 @@ export function createRecovery(list: List) {
       ...restoredState(data, Date.now()),
       url: location.href,
       account,
-      registered: true,
+      registration: 'active',
       epoch: 0,
       timer: 0,
       busy: false,

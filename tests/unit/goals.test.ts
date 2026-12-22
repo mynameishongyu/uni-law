@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest';
 import { goals } from '@/task/goals';
+import { goalAction } from '@/task/receipts';
 
 function setup(kind: import('@/types/storage').Goal['kind'] = 'delta') {
   const goal = goals.newGoal('25', kind, Date.now());
@@ -12,10 +13,22 @@ function setup(kind: import('@/types/storage').Goal['kind'] = 'delta') {
   return { goals, goal, score };
 }
 
+test('达标后只为未核对的阅读等待，满三秒即可归档', () => {
+  const { goal, score } = setup('total');
+  const stats = { confirmed: 1, pending: 0, missed: 0, outcomes: { reads: 0, likes: 1, pendingReads: [0] } };
+  const now = Date.now();
+  expect(goalAction(goal, stats, now)).toBe('continue');
+  expect(goals.updateGoal(goal, score(25), now)).toBe('');
+  expect(goalAction(goal, stats, now + 2999)).toBe('wait');
+  expect(goalAction(goal, stats, now + 3000)).toBe('finish');
+  stats.outcomes.pendingReads = [];
+  expect(goalAction(goal, stats, now)).toBe('finish');
+});
+
 test('空目标不限制积分，允许千分位，拒绝非法目标', () => {
   const { goals } = setup();
-  expect(goals.newGoal(' ', 'delta', Date.now())).toBeNull();
-  expect(goals.newGoal('30，000', 'range', Date.now())).toMatchObject({ target: 30000 });
+  expect(goals.newGoal(' ', 'delta', Date.now())).toMatchObject({ target: null, check: 'initial' });
+  expect(goals.newGoal('30，000', 'total', Date.now())).toMatchObject({ target: 30000 });
   for (const value of ['0', '-10', '1.2', '1,00', '9007199254740992']) {
     expect(goals.newGoal(value, 'delta', Date.now())).toHaveProperty('error');
   }
@@ -33,18 +46,20 @@ test('新增目标只按首次记录的分数计算差额', () => {
   expect(goals.remaining(goal)).toBe(0);
 });
 
-test('当日总分只接受同一天，区间总分锁定起止日期', () => {
+test('总分按选定的单日或多日积分达标，开始后锁定起止日期', () => {
   const prior = '2000-01-01';
   const day = setup('total');
-  expect(day.goals.updateGoal(day.goal, day.score(45, prior), Date.now())).toBeTruthy();
+  expect(day.goals.updateGoal(day.goal, day.score(45, '9999-01-01'), Date.now())).toBeTruthy();
   expect(day.goal.base).toBeNull();
   expect(day.goals.updateGoal(day.goal, day.score(45), Date.now())).toBe('');
   expect(day.goals.remaining(day.goal)).toBe(0);
-  const { goals, goal, score } = setup('range');
+  const { goals, goal, score } = setup('total');
   expect(goals.updateGoal(goal, score(15, prior), Date.now())).toBe('');
   expect(goals.remaining(goal)).toBe(10);
   expect(goals.updateGoal(goal, score(28), Date.now())).toBeTruthy();
   expect(goal.total).toBe(15);
+  expect(goals.updateGoal(goal, score(28, prior), Date.now())).toBe('');
+  expect(goals.remaining(goal)).toBe(0);
 });
 
 test('分数未变化时只安排一次复查，分数倒退时保留上次结果', () => {

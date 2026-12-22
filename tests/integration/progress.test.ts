@@ -2,6 +2,8 @@ import { expect, test, vi } from 'vitest';
 import { appBase as base, content, checkpoint as defaults, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
 
+const failOnPause = (_task: unknown, reason: string) => expect.fail(reason);
+
 function listFacts() {
   return {
     ...listSnapshot([1, 2]),
@@ -41,7 +43,6 @@ const request = <T extends object = Record<string, never>>(kind: string, args?: 
   ({ kind, run, ...args }) as { kind: string; run: string } & T;
 const open = request('open', {
   url: `${base}#/publicity/operationsManagement/review/index?articleId=9`,
-  page: '35',
   title: '测试文章',
 });
 
@@ -61,7 +62,7 @@ test('回收后转交原任务和在途详情，拒绝旧文档写入，不重�
   const env = worker();
   await start(env);
   const { send, listeners } = env;
-  expect(await send(open, sender)).toBe(true);
+  expect(await send({ ...open, unreadIndex: 1 }, sender)).toBe(true);
   const data = await send({ ...connect, discarded: true }, reload);
   expect(data.stats.pending).toBe(1);
   expect(data.saved.cursor).toBe(1);
@@ -69,9 +70,11 @@ test('回收后转交原任务和在途详情，拒绝旧文档写入，不重�
   expect(await send(request('checkpoint', { state }), sender)).toBe(false);
   await send(request('end'), sender);
   listeners.active!({ tabId: 21 });
-  const stats = await send(request('status'), reload);
+  const stats = await send(request('status', { readFlags: [true, true] }), reload);
   expect(stats.pending).toBe(0);
   expect(stats.missed).toBe(1);
+  expect(stats.outcomes).toEqual({ reads: 0, likes: 0, pendingReads: [] });
+  expect(stats.records).toEqual([{ title: open.title, url: open.url }]);
   expect(await send(open, reload)).toBe(false);
   const stored = JSON.stringify([await env.db.progress.toArray(), await env.db.history.toArray()]);
   for (const text of ['article-title', 'sample-user', 'https://', '测试文章', 'documentId'])
@@ -80,6 +83,18 @@ test('回收后转交原任务和在途详情，拒绝旧文档写入，不重�
   expect(log.rows[0].reason).toMatch(/回收/);
   expect(log.rows[0].page).toBe('35');
   expect(log.rows[0].at).toBeGreaterThan(0);
+});
+
+test('回收列表时结算计时，恢复后不计入中断期间', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(5000);
+  const env = worker();
+  await start(env, connect.account, { ...state, elapsedMs: 1500, runningSince: 4000 });
+  now.mockReturnValue(6500);
+  env.listeners.updated!(sender.tab.id, { discarded: true });
+  await env.send(request('status'), sender);
+  now.mockReturnValue(60000);
+  const restored = await env.send({ ...connect, discarded: true }, reload);
+  expect(restored.saved.elapsedMs).toBe(4000);
 });
 
 test('暂停跨浏览器会话保留，失联文章只记一次未确认，换账号和换列表均隔离', async () => {
@@ -96,6 +111,7 @@ test('暂停跨浏览器会话保留，失联文章只记一次未确认，换�
   expect(data.saved.mode).toBe('paused');
   expect(data.saved.includeRead).toBe(false);
   expect(data.stats.missed).toBe(1);
+  expect(data.stats.records).toEqual([]);
   expect(data.stats.pending).toBe(0);
   expect((await worker(env).send(connect, reload)).stats.missed).toBe(1);
 });
@@ -202,7 +218,7 @@ test('翻页指令已发出但尚未确认时回收，重载到原页后只补�
   };
   const old = { ...state, ...listFacts(), bar: {} as HTMLElement };
   const locate = async (s: typeof old) => {
-    await app.recovery.locate(t, s, nav, () => true, expect.fail);
+    await app.recovery.locate(t, s, nav, () => true, failOnPause);
     if (t.position.kind === 'locate') t.position.stable = Date.now() - 700;
   };
   for (let i = 0; i < 4; ++i) await locate(old);
@@ -229,7 +245,7 @@ test('切栏途中刷新，确认目标栏目后从第一页开始并清除恢�
     selected: column.key,
     column: column.section,
   };
-  const locate = () => app.recovery.locate(task, page, nav, () => true, expect.fail);
+  const locate = () => app.recovery.locate(task, page, nav, () => true, failOnPause);
   app.list.matchesBreadcrumb = () => false;
   await locate();
   expect(task.position.kind).toBe('locate');
@@ -279,6 +295,21 @@ test('回收时间取自后台事件，恢复后仍可见原时间和页码', as
   expect(latest.at).toBe(row.interruptedAt);
   expect(latest.page).toBe(state.page);
   expect(latest.reason).toMatch(/浏览器回收/);
+});
+
+test('不限分时在当前窗口后台打开积分页一次，等待期间不重复创建', async () => {
+  const env = worker();
+  const goal = { kind: 'delta' as const, date: state.day, target: null, base: null, total: null };
+  await start(env, connect.account, { ...state, goal });
+  const score = request('score', { allowOpen: true });
+  expect(await env.send(score, sender)).toEqual({ waiting: true, opening: 21 });
+  expect(env.tabs.create).toHaveBeenCalledWith({
+    active: false,
+    windowId: sender.tab.windowId,
+    url: base + env.app.platform.POINTS,
+  });
+  expect(await env.send({ ...score, allowOpen: false, opening: 21 }, sender)).toEqual({ waiting: true });
+  expect(env.tabs.create).toHaveBeenCalledTimes(1);
 });
 
 test('同一窗口的积分页被回收时仅重载一次，重新核验原区间', async () => {
@@ -390,5 +421,91 @@ test('后台休眠后重新加载脚本，原详情页仍能认领并且只结�
   expect(stats.pending).toBe(0);
   expect(stats.confirmed).toBe(1);
   expect(stats.missed).toBe(0);
+  expect(stats.outcomes).toEqual({ reads: 0, likes: 0, pendingReads: [] });
   expect((await worker(env).send(connect, reload)).stats.confirmed).toBe(1);
 });
+
+test('新增点赞等待详情确认，新增阅读等待原列表已读，刷新或重启后都只计一次', async () => {
+  const env = worker();
+  await start(env);
+  const { send, tabs } = env;
+  const account = connect.account;
+  const detail = { ...sender, tab: { id: 21, windowId: 2 }, documentId: 'detail', url: open.url };
+  tabs.get.mockImplementation(async () => ({ ...detail.tab, url: open.url, active: false }));
+  tabs.sendMessage.mockImplementation(async (id, msg) =>
+    id === sender.tab.id ? 'running' : msg.kind === 'confirm-close'
+  );
+  expect(await send({ ...open, unreadIndex: state.size }, sender)).toBe(false);
+  expect(await send({ ...open, unreadIndex: 1 }, sender)).toBe(true);
+  expect(await send({ kind: 'claim', account }, detail)).toBe(true);
+  const status = (read: boolean) => request('status', { known: 1, readFlags: [true, read] });
+  expect((await send(status(true), sender)).outcomes).toEqual({ reads: 0, likes: 0, pendingReads: [] });
+  expect(await send({ kind: 'close', account, liked: true }, detail)).toBe(true);
+  expect(await send({ kind: 'close', account, liked: true }, detail)).toBe(false);
+  const waiting = { reads: 0, likes: 1, pendingReads: [1] };
+  expect((await send(status(false), sender)).outcomes).toEqual(waiting);
+  expect((await send(connect, reload)).stats.outcomes).toEqual(waiting);
+
+  const cold = worker(env);
+  expect((await cold.send(connect, reload)).stats.outcomes).toEqual(waiting);
+  const counted = { reads: 1, likes: 1, pendingReads: [] };
+  expect((await cold.send(status(true), reload)).outcomes).toEqual(counted);
+  expect((await cold.send(status(true), reload)).outcomes).toEqual(counted);
+  expect(await cold.send(request('checkpoint', { state }), reload)).toBe(true);
+  expect((await worker(env).send(connect, reload)).stats.outcomes).toEqual(counted);
+  const { rows } = await cold.send(request('history'), reload);
+  expect(rows[0].outcomes).toEqual({ reads: 1, likes: 1, points: null });
+  expect(rows[1].outcomes).toEqual({ reads: 0, likes: 1, points: null });
+});
+
+test.each([connect.account, ''])(
+  '暂停与达标分别保留当时的累计分差，历史不保存积分详情 · %s',
+  async account => {
+    const env = worker();
+    const range = { start: defaults.day, end: defaults.day };
+    const goal = { kind: 'total' as const, date: defaults.day, range, base: 90, total: 100, target: 115 };
+    const initial = { ...state, goal };
+    await start(env, account, initial);
+    const paused = { ...initial, mode: 'paused', reason: '手动暂停' };
+    expect(await env.send(request('checkpoint', { state: paused }), sender)).toBe(true);
+    expect(await env.send(request('checkpoint', { state: initial }), sender)).toBe(true);
+    expect(await env.send(request('end', { status: '已达标', finalTotal: 120 }), sender)).toBe(true);
+    const { rows } = await env.send(request('history'), sender);
+    expect(rows).toHaveLength(2);
+    expect(rows[0].outcomes).toEqual({ reads: 0, likes: 0, points: 30 });
+    expect(rows[1].outcomes).toEqual({ reads: 0, likes: 0, points: 10 });
+    expect(JSON.stringify(rows)).not.toMatch(/pendingReads|range|total|base|sample-user|article-title/);
+  }
+);
+
+test('首次查询就达标时新增积分为零', async () => {
+  const env = worker();
+  const goal = { kind: 'total' as const, date: defaults.day, base: null, total: null, target: 80 };
+  await start(env, connect.account, { ...state, goal });
+  await env.send(request('end', { status: '已达标', finalTotal: 90 }), sender);
+  const { rows } = await env.send(request('history'), sender);
+  expect(rows[0].outcomes.points).toBe(0);
+});
+
+test.each(['running', 'paused'])(
+  '账号识别后隔离原标签页的临时进度和历史，关闭标签页再清理 · %s',
+  async mode => {
+    const env = worker();
+    const anonymous = { ...connect, account: '' };
+    await start(env, '');
+    await env.send(
+      request('checkpoint', { state: { ...state, mode: 'paused', reason: '手动暂停' } }),
+      sender
+    );
+    if (mode === 'running') await env.send(request('checkpoint', { state }), sender);
+    expect((await env.send(connect, sender)).saved).toBeUndefined();
+    expect((await env.send(request('history'), sender)).rows).toEqual([]);
+    expect((await env.send(anonymous, reload)).saved).toMatchObject({ run, mode: 'paused' });
+    expect((await env.send(request('history'), reload)).rows.length).toBeGreaterThan(0);
+    await env.send(connect, reload);
+    env.listeners.removed!(sender.tab.id);
+    await env.send(anonymous, sender);
+    expect((await env.send(request('history'), sender)).rows).toEqual([]);
+    expect((await env.send(anonymous, sender)).saved).toBeUndefined();
+  }
+);

@@ -25,7 +25,6 @@ const start = { kind: 'start', state, run: 'first' };
 const open = {
   kind: 'open',
   run: start.run,
-  page: '1',
   title: '模拟',
   url: `${appBase}#/publicity/operationsManagement/review/index?articleId=1`,
 };
@@ -144,8 +143,10 @@ test.each(['无法解析', '创建失败'])('%s 时面板显示标题，进度�
   app.runtime.request = stubRequest((kind, data) => env.send({ kind, ...data }, tab(1)));
   const runner = app.createRunner({ render() {}, repaint() {} });
   runner.control('idle', { target: '', kind: 'delta', multi: false });
-  runner.tick(snapshot);
-  await vi.waitFor(() => expect(runner.state().task!.mode).toBe('paused'));
+  await vi.waitFor(() => {
+    runner.tick(snapshot);
+    expect(runner.state().task!.mode).toBe('paused');
+  });
   expect(runner.state().task!.hint).toContain(article.textContent);
   const { rows } = await env.send({ kind: 'history' }, tab(1));
   expect(rows[0].reason).toContain('当前条目');
@@ -171,4 +172,115 @@ test.each(['close', 'release'])('%s 计数写入后后台中断，重新唤醒�
     pending: 0,
   });
   expect((await next.send(connect, tab(1))).saved).toMatchObject({ ...expected, seen: ['1'] });
+});
+
+test.each(['会话', '进度'])('首次登记写入%s失败，停止后刷新和重启都不能恢复', async field => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const env = worker();
+  env.tabs.sendMessage.mockResolvedValue('running');
+  const sender = tab(1);
+  await env.send(connect, sender);
+  if (field === '会话') vi.spyOn(env.session, 'set').mockRejectedValueOnce(new Error(field));
+  else vi.spyOn(env.db.progress, 'put').mockRejectedValueOnce(new Error(field));
+  expect(await env.send(start, sender)).toBe(false);
+  const end = { kind: 'end', run: start.run, reason: '任务已停止。' };
+  await env.send({ ...end, kind: 'prepare-end' }, sender);
+  expect(await env.send(end, sender)).toBe(true);
+  expect(await env.send(end, sender)).toBe(true);
+  expect(await env.db.progress.count()).toBe(0);
+  expect((await env.session.get('job:1'))['job:1']).toBeUndefined();
+  expect((await env.send(connect, { ...sender, documentId: 'reload' })).saved).toBeUndefined();
+  expect((await worker(env).send(connect, tab(4))).saved).toBeUndefined();
+});
+
+test.each(['running', 'paused'])('原标签页关闭时读取进度失败，允许接手并保留 %s 状态', async mode => {
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const env = await setup();
+  expect(await env.send(open, tab(1))).toBe(true);
+  if (mode === 'paused')
+    expect(await env.send({ kind: 'checkpoint', run: start.run, state: { ...state, mode } }, tab(1))).toBe(
+      true
+    );
+  vi.spyOn(env.db.progress, 'get').mockRejectedValueOnce(new Error('读取失败'));
+  env.listeners.removed!(1);
+  for (let i = 0; i < 2; i++) {
+    const result = await env.send(connect, tab(2));
+    expect(result.saved).toMatchObject({ run: start.run, mode, missed: 1 });
+    expect(result.stats.pending).toBe(0);
+  }
+  const keys = Object.keys(await env.session.get(null));
+  expect(keys).not.toContain('job:1');
+  expect(keys).not.toContain('client:1');
+  expect(keys).not.toContain('child:3');
+});
+
+test('只在确认原标签页不存在时回收遗留占用，暂时无法查询不能抢占', async () => {
+  const { tabs, send } = await setup();
+  tabs.get.mockRejectedValueOnce(new Error('暂时不可用'));
+  expect((await send(connect, tab(2))).blocked).toMatch(/其他标签页/);
+  tabs.get.mockRejectedValueOnce(new Error('No tab with id: 1.'));
+  expect((await send(connect, tab(2))).saved.run).toBe(start.run);
+});
+
+test('轮询在途文章时不读取其他标签的临时进度和历史', async () => {
+  const env = await setup();
+  expect(await env.send(open, tab(1))).toBe(true);
+  await env.session.set({
+    'history:tab:42': Array.from({ length: 100 }, (_, at) => ({ at, reason: '任务已暂停。', page: '1' })),
+    'progress:tab:42:other': { ...state, seen: Array.from({ length: 200 }, (_, i) => String(i)) },
+  });
+  const get = vi.spyOn(env.session, 'get');
+  for (let i = 0; i < 10; i++) {
+    expect(await env.send({ kind: 'status', run: start.run, known: 1 }, tab(1))).toMatchObject({
+      pending: 1,
+    });
+  }
+  const reads = await Promise.all(get.mock.results.map(r => r.value));
+  expect(reads.flatMap(item => Object.keys(item))).not.toContain('history:tab:42');
+  expect(get).not.toHaveBeenCalledWith(null);
+});
+
+test('会话登记丢失时仅原文档可以结束同一列表的持久任务，重复请求不重复归档', async () => {
+  const env = await setup();
+  await env.session.remove('job:1');
+  const end = { kind: 'end', run: start.run, reason: '任务已停止。' };
+  expect(await env.send(end, { ...tab(1), documentId: 'old' })).toBe(false);
+  expect(await env.send(end, tab(1, second))).toBe(false);
+  expect(await env.db.progress.count()).toBe(1);
+  expect(await env.send({ ...end, kind: 'prepare-end' }, tab(1))).toBe(true);
+  expect(await env.send(end, tab(1))).toBe(true);
+  expect(await env.send(end, tab(1))).toBe(true);
+  expect(await env.db.history.count()).toBe(1);
+  expect((await worker(env).send(connect, tab(1))).saved).toBeUndefined();
+});
+
+test('会话缺失的旧标签页不能停止已经被其他标签接手的任务', async () => {
+  const env = await setup();
+  await env.session.remove('job:1');
+  expect((await env.send(connect, tab(2))).saved.run).toBe(start.run);
+  expect(await env.send({ kind: 'end', run: start.run, reason: '旧标签页停止' }, tab(1))).toBe(false);
+  expect((await env.send(connect, tab(2))).saved.run).toBe(start.run);
+});
+
+test('回收失联标签页时若已补写停止历史，接手方不能再恢复旧快照', async () => {
+  const env = await setup();
+  vi.spyOn(console, 'warn').mockImplementation(() => {});
+  vi.spyOn(env.db.progress, 'get').mockRejectedValueOnce(new Error('进度读取失败'));
+  const intent = { kind: 'prepare-end', run: start.run, reason: '任务已停止。' };
+  expect(await env.send(intent, tab(1))).toBe(false);
+  env.tabs.get.mockRejectedValueOnce(new Error('No tab with id: 1.'));
+  expect((await env.send(connect, tab(2))).saved).toBeUndefined();
+  expect(await env.db.progress.count()).toBe(0);
+  expect(await env.db.history.toArray()).toMatchObject([{ row: { status: '已停止' } }]);
+});
+
+test('缺少 getKeys 时仍能查询和释放原任务的详情页', async () => {
+  const env = await setup();
+  Reflect.deleteProperty(env.session, 'getKeys');
+  expect(await env.send(open, tab(1))).toBe(true);
+  const status = { kind: 'status', run: start.run, known: 1 };
+  expect(await env.send(status, tab(1))).toMatchObject({ pending: 1 });
+  env.listeners.removed!(1);
+  expect((await env.send(connect, tab(2))).stats).toMatchObject({ pending: 0, missed: 1 });
+  expect((await env.session.get('child:3'))['child:3']).toBeUndefined();
 });

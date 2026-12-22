@@ -1,7 +1,9 @@
 import { platform } from '@/platform';
 import { goals } from '@/task/goals';
-import { nextWork } from '@/task/state';
+import { goalAction, mergeReceipts } from '@/task/receipts';
+import { nextWork, remainingArticles } from '@/task/state';
 import type { createNavigation } from './navigation';
+import type { Snapshot } from './pages/list';
 import type { Hooks, Render, Services, Task } from './types';
 
 type Actions = Hooks &
@@ -24,6 +26,13 @@ export function createStep(
   async function checkGoal(t: Task, current: () => boolean) {
     const g = t.goal;
     if (!g) return;
+    const failed = (reason: string) => {
+      if (goals.hasTarget(g)) return pause(t, reason);
+      g.unavailable = true;
+      g.check = '';
+      g.waitAt = g.opening = g.reloading = undefined;
+      t.hint = '积分未获取，继续核对文章。';
+    };
     if (g.after > Date.now()) {
       t.hint = '等待积分入账后复查';
       return;
@@ -36,40 +45,39 @@ export function createStep(
       run: t.run,
       tabId: g.tabId,
       reloading: g.reloading,
-      mode: g.kind,
       range: g.range,
       opening: g.opening,
       allowOpen,
     });
     if (!current()) return;
-    if (!score || 'error' in score)
-      return pause(t, score ? score.error : '积分页未响应，请检查积分页后继续。');
+    if (!score || 'error' in score) return failed(score ? score.error : '积分页未响应，请检查积分页后继续。');
     if ('waiting' in score) {
       g.waitAt ||= Date.now();
       g.opening ||= score.opening;
       g.reloading ||= score.reloading;
       t.hint = '等待“我的积分”页面就绪';
-      if (Date.now() - g.waitAt > 20000) pause(t, '等待积分页超时，请核对登录和页面状态后继续。');
+      if (Date.now() - g.waitAt > (goals.hasTarget(g) ? 20000 : 5000))
+        failed(score.reason || '无法连接“我的积分”，请刷新同一窗口的积分页后继续。');
       return;
     }
     g.waitAt = g.opening = g.reloading = undefined;
     const error = goals.updateGoal(g, score, Date.now());
-    if (error) {
-      pause(t, error);
-      return;
-    }
+    if (error) return failed(error);
     g.tabId = score.tabId;
-    if (!goals.remaining(g)) {
-      finish(t);
+    const next = goalAction(g, t.stats, Date.now());
+    if (next !== 'continue') {
+      // 查分期间原列表可能刚变为已读。下一轮用新快照核对，达标后不再派发。
+      if (next === 'wait') t.hint = '积分已达标，正在核对阅读记录。';
+      else finish(t);
       return;
     }
-    if (t.stats.pending) g.check = 'article';
+    if (t.stats.pending && goals.hasTarget(g)) g.check = 'article';
     g.fresh = true;
     t.hint = g.check ? '等待积分入账后复查' : '已核对积分，继续本次任务';
   }
 
   const connectionError = '无法确认后台状态，请检查扩展是否已重新加载，并刷新列表页。';
-  async function dispatch(t: Task, h: HTMLElement, current: () => boolean) {
+  async function dispatch(t: Task, h: HTMLElement, unread: boolean, current: () => boolean) {
     const title = name(h);
     t.hint = `正在核对「${title}」`;
     const url = await getTarget(h);
@@ -78,7 +86,7 @@ export function createStep(
     if (incomplete(t, live) || changedColumn(t, live) || !samePage(t, live) || live.list[t.cursor] !== h)
       return;
     if (!url) {
-      pause(t, `无法安全取得「${title}」的详情地址。`, '无法安全取得当前条目的详情地址。');
+      pause(t, `无法安全取得「${title}」的详情地址。`, { historyReason: '无法安全取得当前条目的详情地址。' });
       return;
     }
     const id = detailId(new URL(url));
@@ -87,7 +95,12 @@ export function createStep(
       return;
     }
     if (!t.seen.has(id)) {
-      const ok = await request('open', { run: t.run, page: t.page, column: t.place?.label, url, title });
+      const ok = await request('open', {
+        run: t.run,
+        url,
+        title,
+        unreadIndex: unread ? t.cursor : undefined,
+      });
       if (ok == null) {
         if (!owns(t)) return;
         t.uncertain = id;
@@ -96,12 +109,14 @@ export function createStep(
       }
       if (!ok) {
         if (current())
-          pause(t, `未能在后台打开「${title}」，请检查扩展和详情页。`, '未能在后台打开当前条目。');
+          pause(t, `未能在后台打开「${title}」，请检查扩展和详情页。`, {
+            historyReason: '未能在后台打开当前条目。',
+          });
         return;
       }
       if (!owns(t)) return;
       t.seen.add(id);
-      if (t.goal) t.goal.check = 'article';
+      if (goals.hasTarget(t.goal)) t.goal.check = 'article';
       t.stats.pending++;
       t.lastProgress = Date.now();
     }
@@ -110,10 +125,11 @@ export function createStep(
     t.hint = t.cursor === t.size ? '等待后台返回核对结果' : '正在逐篇核对';
   }
 
-  async function step(t: Task, current: () => boolean) {
+  async function step(t: Task, current: () => boolean, observed: Snapshot) {
     if (t.goal && t.goal.date !== goals.today(Date.now())) {
-      pause(t, '已跨日，请停止任务并重新核对积分日期。');
-      return;
+      if (goals.hasTarget(t.goal)) return pause(t, '已跨日，请停止任务并重新核对积分日期。');
+      t.goal.unavailable = true;
+      t.goal.check = '';
     }
     if (t.position.kind === 'locate') {
       if (!typing()) await recovery.locate(t, snapshot(), nav, current, pause);
@@ -123,37 +139,36 @@ export function createStep(
       if (!typing()) waitColumn(t, snapshot(), Date.now());
       return;
     }
-    if (!t.registered) {
+    if (t.registration !== 'active') {
+      t.registration = 'unconfirmed';
       const ok = await request('start', { run: t.run, state: recovery.pack(t) });
-      t.registered = ok === true;
+      if (ok === true) t.registration = 'active';
       if (!current()) return;
-      if (!t.registered) {
+      if (ok !== true) {
         pause(t, typeof ok === 'object' ? ok.error : connectionError);
         return;
       }
     }
-    const stats = await request('status', { run: t.run, known: t.seen.size, uncertain: t.uncertain });
+    const stats = await request('status', {
+      run: t.run,
+      known: t.seen.size,
+      uncertain: t.uncertain,
+      readFlags: nav.verifiedReads(t, observed),
+    });
     if (!current()) return;
-    if (stats !== false && stats.seen) {
-      t.seen = new Set(stats.seen);
-      if (t.uncertain && t.seen.has(t.uncertain)) {
-        t.advanceRecovered = true;
-        if (t.goal && t.goal.check !== 'resume') t.goal.check = 'article';
-      }
-      t.uncertain = undefined;
-    }
-    if (!stats || t.uncertain || stats.pending + stats.confirmed + stats.missed !== t.seen.size) {
-      pause(t, connectionError);
-      return;
-    }
-    const now = Date.now(),
-      s = snapshot();
-    if (stats.pending !== t.stats.pending) t.lastProgress = now;
-    t.stats = stats;
+    const now = Date.now();
+    const updated = mergeReceipts(t, stats, now);
+    if (!updated) return pause(t, connectionError);
+    Object.assign(t, updated);
+    const s = snapshot();
     if (changedColumn(t, s)) {
       stop('栏目已切换，原任务已停止。');
       return;
     }
+    // 达标后只等原列表的回执。页面加载或焦点停在输入框不应无限期阻塞归档。
+    const next = goalAction(t.goal, t.stats, now);
+    if (next === 'wait') return;
+    if (next === 'finish') return finish(t);
     if (typing()) {
       t.hint = '输入中，暂缓列表操作';
       t.ready = 0;
@@ -178,6 +193,13 @@ export function createStep(
       t.cursor++;
       t.advanceRecovered = false;
     }
+    if (t.pageChecks && !goals.hasTarget(t.goal)) {
+      const sent = t.seen.size - t.pageChecks.seenBefore;
+      const total = Math.min(t.size, sent + remainingArticles(t, s.readFlags));
+      if (total !== t.pageChecks.total) t.pageChecks = { ...t.pageChecks, total };
+    }
+    // 若请求期间已读标记刚更新，下一轮先结算这些行，再翻页或结束任务。
+    if (t.stats.outcomes?.pendingReads.some(index => s.readFlags[index])) return;
     const action = nextWork(t, s.readFlags, document.hidden, now);
     if (action.kind === 'timeout') {
       pause(t, '后台详情页等待超时，请检查未返回的页面。');
@@ -193,7 +215,7 @@ export function createStep(
     if (action.kind === 'dispatch') {
       const header = s.list[t.cursor];
       if (!header) return pause(t, '文章列表已变化，请核对后继续。');
-      await dispatch(t, header, current);
+      await dispatch(t, header, s.readFlags[t.cursor] === false, current);
       if (current() && t.cursor < t.size) scheduleNext(t, current);
       return;
     }

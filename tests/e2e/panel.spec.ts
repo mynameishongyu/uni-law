@@ -1,6 +1,21 @@
 import { expect } from '@playwright/test';
-import { test } from './extension';
+import { extensionWorker, test } from './extension';
 import { until } from './panel';
+
+test('本页已读只计可见标记，翻页加载中不沿用旧列表的数字', async ({ extension }) => {
+  const { page, panel } = extension;
+  await panel.expectText('第 1 页 · 当前页 1 篇 · 已读 1 篇');
+  await page.locator('main').evaluate(list => {
+    list.insertAdjacentHTML('afterend', '<div class="ant-spin-spinning">加载中</div>');
+  });
+  await page.getByText('2', { exact: true }).click();
+  await panel.expectText('第 2 页 · 正在读取列表');
+  await page.locator('main i').evaluate(mark => mark.setAttribute('hidden', ''));
+  await page.locator('.ant-spin-spinning').evaluate(spinner => spinner.remove());
+  await panel.expectText('第 2 页 · 当前页 1 篇 · 已读 0 篇');
+  await page.locator('main i').evaluate(mark => mark.removeAttribute('hidden'));
+  await panel.expectText('第 2 页 · 当前页 1 篇 · 已读 1 篇');
+});
 
 test('深色面板隔离网页样式，悬浮提示和弹窗保留在封闭容器内，关闭后恢复焦点', async ({ extension }) => {
   const { page, panel } = extension;
@@ -17,13 +32,25 @@ test('深色面板隔离网页样式，悬浮提示和弹窗保留在封闭容�
   expect((await panel.measure('textbox')).border).toBe('1px');
   expect(await page.evaluate(() => getComputedStyle(document.body).colorScheme)).toBe('light');
 
-  await panel.measure('button', '开启自动化');
+  const info = await panel.measure('button', '版本信息');
+  expect(info.x).toBeLessThan((await panel.measure('button', '历史记录')).x);
+  await panel.press('版本信息');
+  const dialog = await panel.measure('dialog', '版本信息');
+  const worker = await extensionWorker(page);
+  const version = await worker.evaluate(() => chrome.runtime.getManifest().version);
+  expect(dialog.mode).toBe('closed');
+  expect(dialog.text).toContain(`v${version}`);
+  await until('版本弹窗聚焦关闭按钮', async () => (await panel.measure('button', '关闭版本信息')).focused);
+  await page.keyboard.press('Escape');
+  await until('关闭版本信息后焦点回到图标', async () => (await panel.measure('button', '版本信息')).focused);
+
+  await panel.measure('button', '开始');
   const fold = await panel.measure('button', '收起');
   await page.mouse.move(fold.x, fold.y);
   expect((await panel.measure('tooltip', '收起')).mode).toBe('closed');
   await page.mouse.move(0, 0);
 
-  const option = '已读文章也核对点赞';
+  const option = '已读文章补赞';
   const before = await panel.measure('switch', option);
   await panel.press(option, 'switch');
   expect(await panel.checked(option)).toBe(false);
@@ -33,7 +60,7 @@ test('深色面板隔离网页样式，悬浮提示和弹窗保留在封闭容�
   );
 
   await page.getByText('2', { exact: true }).click();
-  await panel.press('开启自动化');
+  await panel.press('开始');
   await panel.expectText('自动化已完成');
   await panel.press('历史记录');
   expect((await panel.measure('dialog', '历史记录')).mode).toBe('closed');
@@ -46,15 +73,68 @@ test('深色面板隔离网页样式，悬浮提示和弹窗保留在封闭容�
   await until('焦点返回历史入口', async () => (await panel.measure('button', '历史记录')).focused);
 });
 
+test('收起面板仍显示运行计时，暂停并刷新后继续计时，减少动态效果时绿点保持静止', async ({ extension }) => {
+  const { page, panel } = extension;
+  const running = () => panel.measure('timer', '运行中，已用时间');
+  const paused = () => panel.measure('timer', '已暂停，已用时间');
+  await page.setViewportSize({ width: 320, height: 650 });
+  await panel.press('开始');
+  expect((await running()).pulse).toBe('2s');
+  await panel.press('收起');
+  await until('收起时计时继续增长', async () => (await running()).text > '00:00:00');
+  await panel.press('暂停');
+  const frozen = await paused();
+  expect(frozen.pulse).toBeNull();
+  await panel.press('展开');
+  await panel.expectText('手动暂停，已保留');
+  await page.reload();
+  expect((await paused()).text).toBe(frozen.text);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await panel.press('继续任务');
+  expect((await running()).pulse).toBe('0s');
+  await until('计时从暂停处继续增长', async () => (await running()).text > frozen.text);
+});
+
+test('未确认文章单行省略，悬停看完整标题，点击在新标签页打开原文', async ({ extension }) => {
+  const { page, panel, opened } = extension;
+  const title = '法治宣传教育活动'.repeat(12);
+  const listUrl = page.url();
+  const url = await page.locator('main a').evaluate((link: HTMLAnchorElement, text) => {
+    link.textContent = text;
+    link.setAttribute('aria-label', '原列表中的文章');
+    return link.href;
+  }, title);
+  await page
+    .context()
+    .route(new URL('.', listUrl).href, route => route.fulfill({ body: '<main>文章</main>' }));
+  await panel.press('开始');
+  const detail = await until('已打开详情页', () => opened[0]);
+  await detail.close();
+  await panel.expectText('待核对');
+  await panel.press('查看未确认记录（1）');
+  const link = await until('未确认记录展开后可点击', async () => {
+    const row = await panel.measure('link', title);
+    return row.expanded && row;
+  });
+  expect(link.truncated).toBe(true);
+  await page.mouse.move(link.x, link.y);
+  expect((await panel.measure('tooltip', title)).mode).toBe('closed');
+  const manual = page.context().waitForEvent('page');
+  await page.mouse.click(link.x, link.y);
+  await expect(await manual).toHaveURL(url);
+  await expect(page).toHaveURL(listUrl);
+  await panel.expectText('累计确认 0 篇 · 未确认 1 篇');
+});
+
 test('面板校验输入、保留用户选择，跳过已读文章并二次确认清空历史', async ({ extension }) => {
   const { page, panel, opened } = extension;
-  const multi = '到达末页后自动切换到下一栏目';
-  const includeRead = '已读文章也核对点赞';
+  const multi = '自动切换栏目';
+  const includeRead = '已读文章补赞';
   await panel.press('收起');
   await panel.press('展开');
   await panel.setTarget('0');
   expect(await panel.checked(multi)).toBe(true);
-  await panel.press('开启自动化');
+  await panel.press('开始');
   await panel.expectText('请填写正整数目标分数');
   await panel.press(multi, 'switch');
   await panel.setTarget('25');
@@ -62,7 +142,7 @@ test('面板校验输入、保留用户选择，跳过已读文章并二次确�
   await panel.setTarget('');
   await panel.press(includeRead, 'switch');
   await page.getByText('2', { exact: true }).click();
-  await panel.press('开启自动化');
+  await panel.press('开始');
   await panel.expectText('自动化已完成');
   expect(opened).toHaveLength(0);
   await panel.press('调整设置');
@@ -73,24 +153,133 @@ test('面板校验输入、保留用户选择，跳过已读文章并二次确�
   await until('确认框默认聚焦取消', async () => (await panel.measure('button', '取消')).focused);
   await panel.press('取消');
   await until('取消后焦点回到历史框', async () => (await panel.measure('button', '关闭历史记录')).focused);
-  await panel.expectText('模拟栏目 · 第 2 页');
+  expect((await panel.measure('dialog', '历史记录')).text).toContain('模拟栏目 · 第 2 页');
+  await panel.expectHistory('新增阅读');
+  await panel.expectHistory('新增点赞');
+  await panel.expectHistory('新增积分');
   await panel.press('清空历史');
   await until('重新打开确认框后默认聚焦取消', async () => (await panel.measure('button', '取消')).focused);
   await panel.press('确认清空');
-  await panel.expectText('历史记录已清空');
+  await panel.expectHistory('历史记录已清空');
   await panel.press('关闭历史记录');
   await panel.press('历史记录');
-  await panel.expectText('暂无历史记录');
+  await panel.expectHistory('暂无历史记录');
   await page.keyboard.press('Escape');
   await panel.press('历史记录');
-  await panel.expectText('暂无历史记录');
+  await panel.expectHistory('暂无历史记录');
+});
+
+test('仅新增模式显示预计用时，切换到总分不查询积分或打开新页面', async ({ extension }) => {
+  const { points, panel, opened } = extension;
+  await panel.setTarget('115');
+  await panel.expectText('预计 2 分钟');
+  await panel.selectGoalMode('总分');
+  const startText = async () => (await panel.measure('button', '开始')).text;
+  await expect.poll(startText).toBe('开始');
+  expect(opened).toHaveLength(0);
+  await panel.setTarget('25');
+  expect(await startText()).toBe('开始');
+  await panel.selectGoalMode('新增');
+  await panel.expectText('预计 30 秒');
+  await expect(points.locator('#btn1')).toHaveAttribute('data-queries', '0');
+  expect(opened).toHaveLength(0);
+});
+
+for (const mode of ['新增', '总分'] as const) {
+  test(`${mode}模式留空目标，按篇数显示进度并在面板和历史中显示实际积分差`, async ({ extension }) => {
+    const { points, panel, opened } = extension;
+    await panel.selectGoalMode(mode);
+    await panel.press('开始');
+    const detail = await until('取到起始分后打开详情页', () => opened[0]);
+    const result = async () => (await panel.measure('region', 'uni-law | 法治学习助手')).text;
+    await panel.expectText('本页已核对 0 / 1 篇');
+    expect(await result()).toContain('新增积分0');
+    await points.locator('#btn1').evaluate(button => {
+      (button as HTMLButtonElement).onclick = () => {
+        const box = document.querySelector('.warning')!;
+        box.textContent = box.textContent.replace('90 分', '107 分');
+      };
+    });
+    await detail.close();
+    await panel.expectText('待核对');
+    expect(await result()).toContain('新增积分+17');
+    await panel.press('历史记录');
+    await panel.expectHistory('有 1 篇文章待核对。');
+    expect((await panel.measure('dialog', '历史记录')).text).toContain('新增积分 +17');
+  });
+}
+
+test('积分表单延迟填充时等待，其他区域加载不阻塞起始查分', async ({ extension }) => {
+  const { points, panel, opened } = extension;
+  const date = points.locator('.ant-picker-range input').last();
+  const today = await date.inputValue();
+  await date.evaluate(input => {
+    (input as HTMLInputElement).value = '';
+  });
+  await panel.setTarget('90');
+  await panel.selectGoalMode('总分');
+  await panel.press('开始');
+  await panel.expectText('等待“我的积分”页面就绪');
+  await expect(points.locator('#btn1')).toHaveAttribute('data-queries', '0');
+  await date.evaluate((input, value) => {
+    document.body.insertAdjacentHTML('beforeend', '<aside class="ant-spin-spinning">加载中</aside>');
+    (input as HTMLInputElement).value = value;
+  }, today);
+  await panel.expectText('已达标');
+  await expect(points.locator('#btn1')).toHaveAttribute('data-queries', '1');
+  expect(opened).toHaveLength(0);
+});
+
+test('不限分时自动打开积分页，超时未获取积分仍继续核对文章', async ({ extension }) => {
+  const { points, panel, opened } = extension;
+  await points.close();
+  await panel.press('开始');
+  await panel.expectText('等待“我的积分”页面就绪');
+  await expect.poll(() => opened.length).toBe(1);
+  await panel.expectText('本页待处理 0 篇 · 后台 1 篇');
+  await panel.expectText('未获取');
+  await expect.poll(() => opened.length).toBe(2);
+  await panel.press('暂停');
+  await panel.expectText('手动暂停，已保留');
+  await panel.press('历史记录');
+  await panel.expectHistory('手动暂停');
+  await panel.expectHistory('新增积分 未获取');
+});
+
+test('总分任务按查询分差显示新增积分，未确认文章不增加阅读和点赞', async ({ extension }) => {
+  const { points, panel, opened } = extension;
+  await points.locator('#btn1').evaluate(button => {
+    const result = document.querySelector('.warning')!;
+    const initial = result.textContent;
+    let queries = 0;
+    (button as HTMLButtonElement).onclick = () => {
+      result.textContent = ++queries === 1 ? initial : initial.replace('90 分', '120 分');
+    };
+  });
+  await panel.setTarget('115');
+  await panel.selectGoalMode('总分');
+  await panel.press('自动切换栏目', 'switch');
+  await panel.press('开始');
+  const detail = await until('已按起始分数启动', () => opened[0]);
+  await panel.expectText('新增积分');
+  await detail.close();
+  await panel.expectText('已达标');
+  await panel.expectText('起始 90 分 · 当前 120 分');
+  const result = await panel.measure('region', 'uni-law | 法治学习助手');
+  expect(result.text).toContain('新增阅读0新增点赞0新增积分+30');
+  expect(result.text).toContain('查看未确认记录（1）');
+  await panel.press('历史记录');
+  await panel.expectHistory('有 1 篇文章待核对。');
+  const history = await panel.measure('dialog', '历史记录');
+  expect(history.text).toContain('新增阅读 0 篇新增点赞 0 次新增积分 +30');
+  expect(history.text).not.toContain('旧版记录');
 });
 
 test('手动翻页时停止原任务，即使平台阻止点击事件冒泡也保留已打开的详情页', async ({ extension }) => {
   const { page, panel, opened } = extension;
   const pagination = page.locator('.ant-pagination');
   await pagination.evaluate(el => el.addEventListener('click', event => event.stopPropagation()));
-  await panel.press('开启自动化');
+  await panel.press('开始');
   await panel.expectText('本页待处理 0 篇 · 后台 1 篇');
   await until('打开详情页', () => opened.length === 1);
   await page.getByText('2', { exact: true }).click();

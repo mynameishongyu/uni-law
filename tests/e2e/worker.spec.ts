@@ -5,10 +5,10 @@ import { until } from './panel';
 
 test('只终止扩展后台，关闭在途详情唤醒后台，同一任务只结算一次', async ({ extension }) => {
   const { page, panel, opened } = extension;
-  await panel.press('开启自动化');
+  await panel.press('开始');
   await panel.expectText('本页待处理 0 篇 · 后台 1 篇');
   const detail = await until('已打开详情页', () => opened[0]);
-  await panel.press('暂停自动化');
+  await panel.press('暂停');
   await panel.expectText('已暂停');
 
   const context = page.context();

@@ -1,7 +1,6 @@
 import { Dexie, type DexieOptions, type Table } from 'dexie';
 import type { HistoryRow, SavedProgress } from '@/types/storage';
 
-export const historyLimit = 100;
 type Database = Dexie & {
   progress: Table<{ scope: string; state: SavedProgress }, [string, string]>;
   history: Table<{ scope: string; row: HistoryRow }, number>;

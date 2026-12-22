@@ -1,8 +1,10 @@
 import type { Progress } from '@/background/progress';
-import type { Session } from '@/background/session';
+import { jobStats, type Session } from '@/background/session';
 import type { Storage } from '@/background/storage';
 import { platform } from '@/platform';
 import type { Command, ListMessage, Sender } from '@/protocol';
+import { goals } from '@/task/goals';
+import { confirmReads } from '@/task/receipts';
 import { maxPending } from '@/task/state';
 import type { Child, Job } from '@/types/storage';
 
@@ -14,30 +16,29 @@ export function createListCommand(
 ) {
   const { isList, detailId } = platform;
   const { jobKey, childKey, get, put } = storage;
-  const { children, stop, settle, gate } = session;
+  const { children, settle, gate } = session;
 
   async function start(msg: Command<'start'>, sender: Sender) {
     const { id, windowId } = sender.tab;
     const client = await progress.client(sender);
     if (!client) return false;
     const route = await platform.fingerprint(sender.url);
-    const next = {
+    const next: Job = {
       scope: client.scope,
       route,
       run: msg.run,
-      goal: Boolean(msg.state.goal),
+      scoring: goals.scoring(msg.state.goal),
       windowId,
       document: sender.documentId,
       confirmed: 0,
       missed: 0,
+      outcomes: { reads: 0, likes: 0, pendingReads: [] },
       records: [],
     };
     const error = await progress.destination(id, next, route);
     if (error) return { error };
     if ((await gate(id, next)) !== 'running') return false;
-    if (!(await progress.save(next, msg.state, true))) return false;
-    await put(jobKey(id), next);
-    return true;
+    return progress.register(id, next, msg.state);
   }
 
   async function openArticle(
@@ -48,10 +49,15 @@ export function createListCommand(
   ) {
     const url = new URL(msg.url),
       article = detailId(url);
-    if (!article || owned.length >= maxPending(job.goal) || owned.some(([, rec]) => rec.article === article))
+    if (typeof msg.title !== 'string' || !msg.title.trim()) return false;
+    if (
+      !article ||
+      owned.length >= maxPending(job.scoring === 'target') ||
+      owned.some(([, rec]) => rec.article === article)
+    )
       return false;
     if ((await gate(id, job)) !== 'running') return false;
-    const rollback = await progress.reserve(job, article);
+    const rollback = await progress.reserve(job, article, msg.unreadIndex);
     if (!rollback) return false;
     let tab: chrome.tabs.Tab;
     try {
@@ -66,53 +72,47 @@ export function createListCommand(
       run: job.run,
       windowId,
       article,
-      page: msg.page,
+      unreadIndex: msg.unreadIndex,
       url: url.href,
-      title: String(msg.title).slice(0, 80),
-      column: String(msg.column || '').slice(0, 40),
+      title: msg.title.trim(),
     };
     await put(childKey(tab.id), rec);
-    if (tab.active || tab.pinned || tab.audible || tab.windowId !== windowId)
-      await settle(tab.id, '已转为手动管理');
+    if (tab.active || tab.pinned || tab.audible || tab.windowId !== windowId) await settle(tab.id, 'missed');
     return true;
   }
 
   async function listCommand(msg: ListMessage, sender: Sender) {
     const { id } = sender.tab;
     const job = await get(jobKey(id));
-    if (msg.kind === 'end') {
-      if (job?.document === sender.documentId && job.run === msg.run) {
-        try {
-          await progress.end(job, msg.status || '已停止', msg.reason || '任务已停止。');
-        } finally {
-          await stop(id);
-        }
-      }
-      return true;
-    }
+    if (msg.kind === 'prepare-end' || msg.kind === 'end') return progress.terminate(msg, sender, job);
     if (!isList(new URL(sender.url))) return false;
     if (msg.kind === 'connect') return progress.connect(msg, sender);
     if (msg.kind === 'history' || msg.kind === 'clear-history') return progress.history(msg, sender);
+    if (job?.ending) return false;
     if (typeof msg.run !== 'string' || !msg.run) return false;
     if (msg.kind === 'start') {
       if (!job) return start(msg, sender);
       return (
         job.run === msg.run &&
         job.document === sender.documentId &&
-        job.route === (await platform.fingerprint(sender.url))
+        job.route === (await platform.fingerprint(sender.url)) &&
+        !!(await storage.active(job))
       );
     }
     if (!job || job.run !== msg.run || job.document !== sender.documentId) return false;
-    if (msg.kind === 'checkpoint') return progress.checkpoint(id, job, sender.url, msg.state);
+    if (msg.kind === 'checkpoint') return progress.checkpoint(id, job, sender.url, msg.state, msg.readFlags);
     if (job.route !== (await platform.fingerprint(sender.url))) return false;
     const owned = await children(id);
     if (msg.kind === 'status') {
-      const stats = {
-        pending: owned.length,
-        confirmed: job.confirmed,
-        missed: job.missed,
-        records: job.records,
-      };
+      const outcomes = confirmReads(job.outcomes, msg.readFlags);
+      if (outcomes !== job.outcomes) {
+        const saved = await storage.active(job);
+        if (!saved || saved.route !== job.route || saved.size !== msg.readFlags?.length) return false;
+        job.outcomes = outcomes;
+        await put(jobKey(id), job);
+        await storage.write(job, saved);
+      }
+      const stats = jobStats(job, owned.length);
       if (!msg.uncertain && msg.known === owned.length + job.confirmed + job.missed) return stats;
       const state = await storage.active(job);
       if (!state || state.route !== job.route) return false;

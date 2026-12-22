@@ -8,8 +8,11 @@ export function pack(t: TaskData): ProgressSnapshot {
   return {
     day: t.day,
     mode: t.mode === 'paused' ? 'paused' : 'running',
+    elapsedMs: t.elapsedMs,
+    runningSince: t.runningSince,
     interruptedAt: t.interruptedAt,
     reason: t.mode === 'paused' ? t.pauseReason || '任务已暂停。' : '',
+    pauseKind: t.mode === 'paused' ? t.pauseKind : undefined,
     page: t.page,
     paged: t.paged,
     signature: t.signature,
@@ -17,6 +20,7 @@ export function pack(t: TaskData): ProgressSnapshot {
     destination: 'target' in position ? position.target : undefined,
     size: t.size,
     cursor: t.cursor,
+    pageChecks: t.pageChecks,
     includeRead: t.includeRead,
     multi: t.multi,
     column: t.column,
@@ -35,9 +39,13 @@ export function restoredState({ saved: { destination, ...saved }, stats }: Resto
   const page = `第 ${typeof destination === 'string' ? destination : saved.page} 页`;
   let hint = `正在恢复${page}`;
   if (paused) hint = saved.reason || `进度保留在${page}。点击继续任务以核对列表。`;
-  if (expired) hint = goal ? '已跨日，请停止任务并重新核对积分日期。' : `已跨日，确认后可从${page}继续。`;
+  if (expired)
+    hint = goals.hasTarget(goal)
+      ? '已跨日，请停止任务并重新核对积分日期。'
+      : `已跨日，确认后可从${page}继续。`;
   return {
     ...saved,
+    runningSince: paused ? undefined : now,
     ready: 0,
     waitRead: 0,
     nextQuery: 0,

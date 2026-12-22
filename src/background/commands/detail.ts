@@ -31,22 +31,22 @@ export function createDetailCommand(api: typeof chrome, storage: Storage, sessio
       (rec.document && rec.document !== sender.documentId) ||
       !safeTab(await api.tabs.get(id), rec)
     ) {
-      await settle(id, '页面已切换或被接管');
+      await settle(id, 'missed');
       return false;
     }
     if (msg.kind === 'release') {
-      await settle(id, '已转为手动管理');
+      await settle(id, 'missed');
       return true;
     }
     const job = await get(jobKey(rec.owner));
     if (!job || job.run !== rec.run) {
-      await settle(id, '原列表已离开');
+      await settle(id, 'missed');
       return false;
     }
     if (job.scope.startsWith('account:')) {
       if (!msg.account) return msg.kind === 'claim' ? 'waiting' : 'paused';
       if (`account:${await platform.fingerprint(msg.account)}` !== job.scope) {
-        await settle(id, '详情页账号不一致，已转为手动管理');
+        await settle(id, 'missed');
         return false;
       }
     }
@@ -57,7 +57,7 @@ export function createDetailCommand(api: typeof chrome, storage: Storage, sessio
     if (rec.document !== sender.documentId) return false;
     const mode = await gate(rec.owner, job);
     if (mode === 'stopped') {
-      await settle(id, '原列表已离开');
+      await settle(id, 'missed');
       return false;
     }
     if (mode === 'paused' || msg.kind === 'check') return mode;
@@ -69,11 +69,11 @@ export function createDetailCommand(api: typeof chrome, storage: Storage, sessio
       { documentId: rec.document }
     );
     if (confirmed !== true || !safeTab(await api.tabs.get(id), rec)) {
-      await settle(id, '关闭前未通过检查');
+      await settle(id, 'missed');
       return false;
     }
     await api.tabs.remove(id);
-    await settle(id, '');
+    await settle(id, 'confirmed', msg.liked === true);
     return true;
   }
 
