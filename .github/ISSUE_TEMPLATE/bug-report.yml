@@ -1,51 +1,22 @@
 name: 报告问题
-description: 反馈 UniLaw 的错误或与预期不符的行为。
+description: 反馈 UniLaw 使用中遇到的异常。
 title: "[问题] "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        提交前请先[搜索已有问题](https://github.com/mynameishongyu/uni-law/issues?q=is%3Aissue)。
-        内容将公开展示。请从正文、截图和日志中移除账号、内部文章标题及链接、Cookie 和凭据。
-  - type: input
-    id: extension
-    attributes:
-      label: UniLaw 版本
-      description: 在 Chrome 扩展程序管理页查看。
-      placeholder: 例如 1.0.1
-    validations:
-      required: true
-  - type: input
-    id: browser
-    attributes:
-      label: Chrome 版本和操作系统
-      placeholder: 例如 Chrome 140，macOS 15
-    validations:
-      required: true
+        [搜索已有反馈](https://github.com/mynameishongyu/uni-law/issues?q=is%3Aissue) · 内容公开，请隐去账号、内部文章标题和链接、Cookie 及其他凭据。
   - type: textarea
     id: description
     attributes:
-      label: 出现了什么问题？
-      description: 分别说明你希望看到的结果和实际发生的情况。
-      placeholder: 点击「继续任务」后，预期从第 2 页继续，面板仍显示「已暂停」。
+      label: 遇到了什么问题？
+      description: 请说明操作步骤、预期结果和实际情况。可附脱敏截图。
+      placeholder: 在第 2 页暂停并刷新后，点击「继续任务」，本应从第 2 页继续，面板却仍显示「已暂停」。
     validations:
       required: true
-  - type: textarea
-    id: steps
+  - type: input
+    id: environment
     attributes:
-      label: 复现步骤
-      description: 如有必要，请写明起始页码、筛选条件和积分目标。
-      placeholder: |
-        1. 打开文章列表第 2 页。
-        2. 启动任务后点击「暂停自动化」。
-        3. 刷新页面，再点击「继续任务」。
-    validations:
-      required: true
-  - type: textarea
-    id: context
-    attributes:
-      label: 补充信息
-      description: 可附脱敏后的截图、面板提示或历史中的中断原因。
-    validations:
-      required: false
+      label: 使用环境（选填）
+      placeholder: UniLaw 1.0.1，Chrome 140，macOS 15

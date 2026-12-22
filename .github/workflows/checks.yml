@@ -15,7 +15,7 @@ jobs:
   checks:
     name: PR checks passed
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 12
     concurrency:
       group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
       cancel-in-progress: true
@@ -33,10 +33,37 @@ jobs:
         run: |
           corepack enable pnpm
           pnpm install --frozen-lockfile --ignore-scripts
-      - name: 运行离线测试
-        run: pnpm test
-      - name: 打包并校验扩展
+      - name: 检查格式、代码质量与任务模块依赖
+        run: pnpm check
+      - name: 严格检查扩展、脚本、测试和配置的类型
+        run: pnpm typecheck
+      - name: 使用 Vitest 运行单元、集成和组件测试
+        run: pnpm test:coverage
+      - name: 保存 V8 覆盖率报告
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: vitest-coverage
+          path: coverage/
+          if-no-files-found: error
+          retention-days: 7
+      - name: 构建 WXT 生产包
         run: pnpm build
+      - name: 核对 ZIP 内容、权限和脚本入口
+        run: pnpm test:package
+      - name: 安装 Chromium
+        run: pnpm exec playwright install --with-deps --no-shell chromium
+      - name: 使用 Playwright 验证面板交互、后台终止与浏览器重启恢复
+        id: e2e
+        run: pnpm test:e2e
+      - name: 保存 Playwright 报告、失败截图、日志和 Trace
+        if: failure() && steps.e2e.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: browser-diagnostics
+          path: |
+            test-results/
+            playwright-report/
+          retention-days: 7
       - name: 保存安装包
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

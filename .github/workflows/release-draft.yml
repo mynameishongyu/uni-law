@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: '选择 main，填写 manifest.json 中的版本号（不含 v）'
+        description: '选择 main，填写 package.json 中的版本号（不含 v）'
         type: string
         required: true
 
@@ -23,9 +23,9 @@ jobs:
           VERSION: ${{ inputs.release_version }}
         shell: bash
         run: |
-          expected=$(gh api "repos/$GITHUB_REPOSITORY/contents/manifest.json?ref=$GITHUB_SHA" --jq '.content | @base64d | fromjson | .version')
+          expected=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$GITHUB_SHA" --jq '.content | @base64d | fromjson | .version')
           if [[ "$GITHUB_REF" != refs/heads/main || ! "$VERSION" =~ ^[0-9]+([.][0-9]+){0,3}$ || "$VERSION" != "$expected" ]]; then
-            echo "::error::请在 main 上运行，并填写与 manifest.json 一致的版本号（不含 v）。"
+            echo "::error::请在 main 上运行，并填写与 package.json 一致的版本号（不含 v）。"
             exit 1
           fi
 

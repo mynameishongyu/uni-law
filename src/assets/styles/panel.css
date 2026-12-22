@@ -1,0 +1,54 @@
+@import "./theme.css";
+@source "../../components/ui";
+@source "../../panel";
+
+@theme inline {
+  --text-xs: 12px;
+  --text-sm: 14px;
+  --text-base: 16px;
+  --text-lg: 18px;
+}
+
+:host > .dark {
+  --spacing: 4px;
+  --radius: 8px;
+  --font-sans: "UniLaw Geist", Geist, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color-scheme: dark;
+  font: 14px/1.5 var(--font-sans);
+  text-align: left;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer base {
+  *, ::before, ::after {
+    --tw-translate-x: 0;
+    --tw-translate-y: 0;
+    --tw-space-y-reverse: 0;
+    --tw-divide-x-reverse: 0;
+    --tw-divide-y-reverse: 0;
+    --tw-border-style: solid;
+    --tw-outline-style: solid;
+    --tw-shadow: 0 0 #0000;
+    --tw-inset-shadow: 0 0 #0000;
+    --tw-ring-shadow: 0 0 #0000;
+    --tw-inset-ring-shadow: 0 0 #0000;
+    --tw-ring-offset-shadow: 0 0 #0000;
+    --tw-ring-offset-width: 0px;
+    --tw-ring-offset-color: #fff;
+    --tw-content: "";
+  }
+  button:enabled, [role=switch], label[for], select { cursor: pointer; }
+  [hidden] { display: none !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+@media (forced-colors: active) {
+  [data-slot=card], [role=dialog], [role=alertdialog], [data-slot=switch] { border: 1px solid CanvasText; }
+  [data-slot=progress-indicator], [data-slot=switch][data-checked] { forced-color-adjust: none; background: Highlight; }
+  [data-slot=switch-thumb] { forced-color-adjust: none; background: Canvas; }
+}

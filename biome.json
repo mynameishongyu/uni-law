@@ -1,0 +1,71 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "files": {
+    "includes": [
+      "src/**/*.ts",
+      "src/**/*.tsx",
+      "tests/**/*.ts",
+      "tests/**/*.tsx",
+      "scripts/**/*.ts",
+      "*.config.ts",
+      "!!src/components/ui"
+    ]
+  },
+  "formatter": { "indentStyle": "space", "lineWidth": 110 },
+  "javascript": {
+    "formatter": { "quoteStyle": "single", "arrowParentheses": "asNeeded", "trailingCommas": "es5" }
+  },
+  "linter": { "rules": { "preset": "recommended" } },
+  "overrides": [
+    {
+      "includes": ["src/task/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "react",
+                      "react/**",
+                      "react-dom",
+                      "react-dom/**",
+                      "dexie",
+                      "wxt",
+                      "wxt/**",
+                      "**/content/**",
+                      "**/background/**",
+                      "**/panel/**",
+                      "**/components/**",
+                      "**/entrypoints/**"
+                    ],
+                    "message": "任务规则只依赖数据，页面、UI 和存储操作交给调用方。"
+                  }
+                ]
+              }
+            },
+            "noRestrictedGlobals": {
+              "level": "error",
+              "options": {
+                "deniedGlobals": {
+                  "chrome": "在后台或内容脚本访问扩展 API。",
+                  "window": "传入页面事实。",
+                  "document": "传入页面事实。",
+                  "location": "传入当前地址。",
+                  "setTimeout": "在内容脚本调度。",
+                  "setInterval": "在内容脚本调度。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["tests/**"],
+      "linter": { "rules": { "style": { "noNonNullAssertion": "off" } } }
+    }
+  ]
+}

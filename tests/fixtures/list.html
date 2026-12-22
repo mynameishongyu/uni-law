@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>UniLaw 离线测试</title>
+<body>
+<div id="app" data-user-id="offline-user">
+  <h2 class="ant-breadcrumb">模拟栏目</h2>
+  <main></main>
+  <ul class="ant-pagination">
+    <li class="ant-pagination-item">1</li>
+    <li class="ant-pagination-item">2</li>
+    <li class="ant-pagination-next" aria-disabled="true">下一页</li>
+  </ul>
+</div>
+<script>
+  const items = document.querySelectorAll('.ant-pagination-item');
+  function show(page) {
+    items.forEach((item, i) => item.classList.toggle('ant-pagination-item-active', i + 1 === page));
+    document.querySelector('main').innerHTML = `
+      <div class="publicity-more-right-cart-list-header">
+        <a href="#/publicity/operationsManagement/review/index?articleId=post-${page}">测试文章 ${page}</a>
+        <i>已读</i>
+      </div>`;
+  }
+  items.forEach((item, i) => { item.onclick = () => show(i + 1); });
+  show(1);
+</script>
+</body>
+</html>

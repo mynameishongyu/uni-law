@@ -1,37 +1,10 @@
-# 参与 UniLaw 开发
+# UniLaw 反馈指南
 
-感谢你帮助改进 UniLaw。使用问题请先查阅[常见问题](docs/faq.md)。
+欢迎通过 GitHub Issues 报告问题或提出功能建议。UniLaw 暂不接受外部代码提交（Pull Request）。
 
-## 提交反馈
+提交前可先查阅[常见问题](README.md#常见问题)或[搜索已有反馈](https://github.com/mynameishongyu/uni-law/issues?q=is%3Aissue)。如果已有相同问题，直接在原 Issue 下补充信息即可。
 
-- [报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时，写明环境、重现步骤和实际结果。
-- [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml)时，描述使用场景和希望获得的效果。
+- [报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时，请说明操作步骤、预期结果和实际情况。使用环境选填，可提供 UniLaw 版本、Chrome 版本和操作系统。
+- [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml)时，请描述使用场景和期望效果。
 
-公开内容请使用模拟数据，移除账号、内部文章标题、完整链接和凭据。
-
-## 开发与验证
-
-1. 从最新的 `main` 创建工作分支。每个 PR 尽量只解决一个问题。
-2. 按[开发指南](docs/development.md)加载源码。修改扩展后，在 Chrome 中重新加载扩展并刷新测试页。
-3. 使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2，在项目根目录安装开发依赖、运行测试并打包。随后用授权的测试账号或模拟页面检查受影响的流程。
-
-```sh
-pnpm install
-pnpm test
-pnpm build
-```
-
-## 提交拉取请求
-
-PR 标题和正文使用英文。标题遵循 [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/)，格式为 `type: description` 或 `type(scope): description`。说明以动词原形开头。
-
-- `feat(panel): add a filter for unread articles`
-- `fix(tabs): keep a detail tab open when the user takes over`
-- `docs: clarify how to install the extension`
-
-请保留[PR 模板](.github/pull_request_template.md)中的两个标题。
-
-- **Summary** 说明改动原因、做法和影响。涉及新增权限或扩大站点范围时，请解释必要性。界面变化可附使用模拟数据的截图。
-- **How did you test this change?** 分别写明自动化测试与浏览器实测结果，列出未验证的场景及原因。
-
-合并前请解决评审对话，确认检查通过。主分支只接受 Squash 合并。
+Issue 内容公开。提交前请隐去正文和截图中的账号、内部文章标题和链接、Cookie 及其他凭据。
