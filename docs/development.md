@@ -92,16 +92,17 @@ WXT 从 `package.json` 读取版本并生成 `.output/chrome-mv3/manifest.json`�
 
 ## GitHub 自动检查与发布
 
-[UniLaw CI/CD](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 依次执行 Biome 检查、严格类型检查、Vitest 测试与覆盖率统计、WXT 生产构建、ZIP 校验和 Playwright 端到端测试。任一步失败都会阻止后续发布。在运行页可下载覆盖率报告，浏览器测试失败时还会保存 HTML 报告、截图、日志和 Trace。
+[UniLaw CI](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) 依次执行 Biome 检查、严格类型检查、Vitest 测试与覆盖率统计、WXT 生产构建、ZIP 校验和 Playwright 端到端测试。任一步失败都会阻止后续发布。在运行页可下载覆盖率报告，浏览器测试失败时还会保存 HTML 报告、截图、日志和 Trace。
 
 | 触发方式 | 检查通过后 |
 | --- | --- |
 | 向 `main` 提交或更新 PR | `PR checks passed` 通过。新提交会取消同一 PR 的旧检查。 |
-| 合入 `main`，或手动运行时留空版本号 | 在本次运行的 **Artifacts** 中下载 `uni-law-<版本号>.zip`，保留 7 天。 |
-| 在 `main` 手动填写版本号 | 保存 ZIP，校验后将同一个文件附到 Release 草稿。 |
+| 合入 `main` 或手动运行 UniLaw CI | 在本次运行的 **Artifacts** 中下载 `uni-law-<版本号>.zip`，保留 7 天。 |
 
 ### 准备新版本
 
 1. 通过 PR 更新 [package.json](../package.json) 的 `version`，合入 `main` 后确认检查通过。
-2. 打开 [Actions](https://github.com/mynameishongyu/uni-law/actions/workflows/checks.yml) → **Run workflow**，选择 `main`，填写相同版本号（不含 `v`）。分支或版本不符、构建期间 `main` 有新提交时，工作流会停止。已有同名标签或 Release（含草稿）时会跳过创建。
+2. 打开 [创建 Release 草稿](https://github.com/mynameishongyu/uni-law/actions/workflows/release-draft.yml) → **Run workflow**，选择 `main`，填写相同版本号（不含 `v`）。工作流核对分支和版本后，复用 CI 的测试与构建，并将校验过的 ZIP 附到草稿。
 3. 从运行摘要或 [Releases](https://github.com/mynameishongyu/uni-law/releases) 打开草稿，补充中文更新说明，核对目标提交和附件，下载试装。确认无误后由维护者点击 **Publish release**。正式发布后，标签和附件会锁定。
+
+若构建期间 `main` 有新提交，或已存在同名标签、Release 或草稿，工作流不会创建新草稿。
