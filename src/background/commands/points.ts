@@ -1,3 +1,4 @@
+import { TimeoutError } from 'p-timeout';
 import type { Session } from '@/background/session';
 import type { Storage } from '@/background/storage';
 import { platform } from '@/platform';
@@ -117,7 +118,9 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
       if ('waiting' in result) return { waiting: true, opening: source.id, reason: result.reason };
       if ('error' in result) return { error: result.error };
       if (result) return { date: result.date, total: result.total, range: result.range, tabId: source.id };
-    } catch {}
+    } catch (error) {
+      if (error instanceof TimeoutError) return { error: '积分页响应超时，请检查查询结果后继续。' };
+    }
     return reconnect(source.id, windowId);
   }
 

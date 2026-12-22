@@ -4,7 +4,7 @@ import { createListCommand } from '@/background/commands/list';
 import { createScoreTabs } from '@/background/commands/points';
 import { platform } from '@/platform';
 import type { Command, Sender } from '@/protocol';
-import { checkpointSchema, endingSchema } from '@/types/archive';
+import { commandSchema } from '@/types/commands';
 import { createProgress } from './progress';
 import { createSession } from './session';
 import { createStorage } from './storage';
@@ -58,10 +58,7 @@ export function startWorker(api: typeof chrome, storage = createStorage(api.stor
     if (!sender.url) return false;
     const url = new URL(sender.url);
     if (!platform.inApp(url)) return false;
-    if (msg.pageHash !== undefined) {
-      if (typeof msg.pageHash !== 'string' || (msg.pageHash && !msg.pageHash.startsWith('#'))) return false;
-      url.hash = msg.pageHash;
-    }
+    if (msg.pageHash !== undefined) url.hash = msg.pageHash;
     const tab = sender.tab;
     const source: Sender = {
       tab: { id: sender.tab.id, windowId: tab.windowId },
@@ -79,30 +76,17 @@ export function startWorker(api: typeof chrome, storage = createStorage(api.stor
       case 'release':
       case 'close':
         return detailCommand(msg, source);
-      case 'start':
-      case 'checkpoint': {
-        const parsed = safeParse(checkpointSchema, msg.state);
-        if (!parsed.success) return false;
-        return listCommand({ ...msg, state: parsed.output }, source);
-      }
-      case 'prepare-end': {
-        const result = safeParse(endingSchema, msg);
-        if (!result.success) return false;
-        return listCommand({ kind: msg.kind, run: msg.run, ...result.output }, source);
-      }
-      case 'connect':
-      case 'status':
-      case 'open':
-      case 'end':
-      case 'history':
-      case 'clear-history':
-        return listCommand(msg, source);
       default:
-        return false;
+        return listCommand(msg, source);
     }
   }
-  api.runtime.onMessage.addListener((msg, sender, reply) => {
-    if (!msg || typeof msg.kind !== 'string') return false;
+  api.runtime.onMessage.addListener((raw, sender, reply) => {
+    const parsed = safeParse(commandSchema, raw);
+    if (!parsed.success) {
+      reply(false);
+      return false;
+    }
+    const msg = parsed.output;
     const enqueue = msg.kind === 'score' ? afterWrites : ordered;
     enqueue(() => handle(msg, sender)).then(reply, () => reply(msg.kind === 'open' ? null : false));
     return true;

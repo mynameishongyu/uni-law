@@ -33,7 +33,7 @@ test('历史写入失败时仍保存暂停进度，主动停止后不能恢复�
   const [task] = await env.db.progress.toArray();
   expect(task!.state.mode).toBe('paused');
   expect(await env.db.history.count()).toBe(0);
-  expect(await env.send({ kind: 'end', run }, sender)).toBe(false);
+  expect(await env.send({ kind: 'end', run, reason: '手动停止' }, sender)).toBe(false);
   expect(await env.db.progress.count()).toBe(0);
   expect((await worker(env).send(connect, sender)).saved).toBeUndefined();
 });

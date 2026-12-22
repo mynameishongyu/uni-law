@@ -226,6 +226,28 @@ test('积分页更新浏览器历史后仍复用原页，只查一次起始分',
   expect(opened).toHaveLength(0);
 });
 
+test('等待起始分时离开积分页，取消查询并保留暂停进度', async ({ extension }) => {
+  const { points, panel, opened } = extension;
+  const button = points.locator('#btn1');
+  await button.evaluate(el => {
+    el.onclick = () => {
+      el.dataset.queries = '1';
+    };
+  });
+  await panel.setTarget('90');
+  await panel.selectGoalMode('总分');
+  await panel.press('开始');
+  await expect(button).toHaveAttribute('data-queries', '1');
+  await points.evaluate(() => {
+    location.hash = '#/home';
+  });
+  await panel.expectText('积分查询已取消');
+  await panel.expectText('已暂停');
+  await panel.press('历史记录');
+  await panel.expectHistory('自动暂停');
+  expect(opened).toHaveLength(0);
+});
+
 test('等待起始分时连接记录丢失，原积分页重新登记且不重复查询', async ({ extension }) => {
   const { points, page, panel, opened } = extension;
   const type = points.locator('.ant-select-selection-item');

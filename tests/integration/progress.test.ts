@@ -68,7 +68,7 @@ test('回收后转交原任务和在途详情，拒绝旧文档写入，不重�
   expect(data.saved.cursor).toBe(1);
   expect([...data.saved.seen]).toStrictEqual(['9']);
   expect(await send(request('checkpoint', { state }), sender)).toBe(false);
-  await send(request('end'), sender);
+  await send(request('end', { reason: '旧文档停止' }), sender);
   listeners.active!({ tabId: 21 });
   const stats = await send(request('status', { readFlags: [true, true] }), reload);
   expect(stats.pending).toBe(0);
@@ -502,7 +502,9 @@ test.each([connect.account, ''])(
     const paused = { ...initial, mode: 'paused', reason: '手动暂停' };
     expect(await env.send(request('checkpoint', { state: paused }), sender)).toBe(true);
     expect(await env.send(request('checkpoint', { state: initial }), sender)).toBe(true);
-    expect(await env.send(request('end', { status: '已达标', finalTotal: 120 }), sender)).toBe(true);
+    expect(
+      await env.send(request('end', { status: '已达标', reason: '目标已达成', finalTotal: 120 }), sender)
+    ).toBe(true);
     const { rows } = await env.send(request('history'), sender);
     expect(rows).toHaveLength(2);
     expect(rows[0].outcomes).toEqual({ reads: 0, likes: 0, points: 30 });
@@ -515,7 +517,7 @@ test('首次查询就达标时新增积分为零', async () => {
   const env = worker();
   const goal = { kind: 'total' as const, date: defaults.day, base: null, total: null, target: 80 };
   await start(env, connect.account, { ...state, goal });
-  await env.send(request('end', { status: '已达标', finalTotal: 90 }), sender);
+  await env.send(request('end', { status: '已达标', reason: '目标已达成', finalTotal: 90 }), sender);
   const { rows } = await env.send(request('history'), sender);
   expect(rows[0].outcomes.points).toBe(0);
 });
@@ -542,3 +544,28 @@ test.each(['running', 'paused'])(
     expect((await env.send(anonymous, sender)).saved).toBeUndefined();
   }
 );
+
+test('查分消息超时后不自动重连或再次查询，迟到的分数不写入任务', async () => {
+  const env = worker();
+  const goal = { kind: 'delta' as const, date: state.day, target: 30, base: null, total: null };
+  await start(env, connect.account, { ...state, goal });
+  const points = { ...sender, tab: { id: 31, windowId: 2 }, url: base + env.app.platform.POINTS };
+  await env.send({ kind: 'points-ready' }, points);
+  env.tabs.get.mockResolvedValue({ windowId: 2, status: 'complete' });
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const queried = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<object>();
+  env.tabs.sendMessage.mockClear().mockImplementation(async (_, msg) => {
+    if (msg.kind === 'authorize') return 'running';
+    queried.resolve();
+    return answer.promise;
+  });
+  const score = env.send(request('score', { allowOpen: true }), sender);
+  await queried.promise;
+  await vi.advanceTimersByTimeAsync(13_000);
+  await expect(score).resolves.toEqual({ error: expect.stringContaining('超时') });
+  answer.resolve({ total: 100, date: state.day, range: { start: state.day, end: state.day } });
+  expect(env.tabs.sendMessage.mock.calls.map(([, msg]) => msg.kind)).toEqual(['authorize', 'query-points']);
+  expect(env.tabs.create).not.toHaveBeenCalled();
+  expect((await env.db.progress.toArray())[0]?.state.goal).toEqual(goal);
+});

@@ -49,7 +49,6 @@ export function createListCommand(
   ) {
     const url = new URL(msg.url),
       article = detailId(url);
-    if (typeof msg.title !== 'string' || !msg.title.trim()) return false;
     if (
       !article ||
       owned.length >= maxPending(job.scoring === 'target') ||
@@ -74,7 +73,7 @@ export function createListCommand(
       article,
       unreadIndex: msg.unreadIndex,
       url: url.href,
-      title: msg.title.trim(),
+      title: msg.title,
     };
     await put(childKey(tab.id), rec);
     if (tab.active || tab.pinned || tab.audible || tab.windowId !== windowId) await settle(tab.id, 'missed');
@@ -89,7 +88,6 @@ export function createListCommand(
     if (msg.kind === 'connect') return progress.connect(msg, sender);
     if (msg.kind === 'history' || msg.kind === 'clear-history') return progress.history(msg, sender);
     if (job?.ending) return false;
-    if (typeof msg.run !== 'string' || !msg.run) return false;
     if (msg.kind === 'start') {
       if (!job) return start(msg, sender);
       return (

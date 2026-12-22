@@ -78,7 +78,7 @@ export function resumePosition(
       return { kind: 'locate', target: position.target, since: now };
     case 'switch':
       if (position.timedOut && originalColumn && originalPage) return { kind: 'ready' };
-      return { ...position, at: now, stable: 0, jumped: false, timedOut: false };
+      return { ...position, at: now, stable: 0, stamp: undefined, jumped: false, timedOut: false };
     case 'query':
     case 'flip':
       if (position.timedOut && originalPage) return { kind: 'ready' };

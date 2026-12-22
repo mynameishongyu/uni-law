@@ -138,11 +138,7 @@ export function createProgress(storage: Storage, session: Session) {
   async function reserve(job: Job, article: string, unreadIndex?: number) {
     const state = await active(job);
     if (!state || state.seen.includes(article)) return false;
-    if (
-      unreadIndex !== undefined &&
-      (!Number.isSafeInteger(unreadIndex) || unreadIndex < 0 || unreadIndex >= state.size)
-    )
-      return false;
+    if (unreadIndex !== undefined && unreadIndex >= state.size) return false;
     state.seen.push(article);
     await write(job, state);
     return async () => {
@@ -192,7 +188,6 @@ export function createProgress(storage: Storage, session: Session) {
 
   async function terminate(msg: Command<'prepare-end' | 'end'>, sender: Sender, job?: Job) {
     const { id, windowId } = sender.tab;
-    if (typeof msg.run !== 'string' || !msg.run) return false;
     if (!job) {
       // 旧版本可能只写入了进度。核实原文档和列表归属后只能收尾，不能恢复派发。
       const owner = await client(sender);

@@ -1,6 +1,6 @@
 import type { Runtime } from '@/content/runtime';
 export function createList(runtime: Runtime) {
-  const { text, visible, compact, shown, spinning, disabled } = runtime;
+  const { text, visible, compact, shown, spinning, disabled, signal } = runtime;
   const header = '.publicity-more-right-cart-list-header';
 
   const read = (h: HTMLElement) =>
@@ -142,20 +142,23 @@ export function createList(runtime: Runtime) {
   }
 
   function getTarget(h: HTMLElement) {
+    if (signal?.aborted) return Promise.resolve(null);
     const attr = 'data-uni-law-destination';
     return new Promise<string | null>(resolve => {
-      const timeout = setTimeout(() => {
-        h.dispatchEvent(new Event('uni-law:cancel'));
-        done();
-      }, 1400);
-      function done() {
+      const done = () => finish(false);
+      const cancel = () => finish(true);
+      const timeout = setTimeout(cancel, 1400);
+      function finish(cancelled: boolean) {
         clearTimeout(timeout);
+        signal?.removeEventListener('abort', cancel);
         h.removeEventListener('uni-law:resolved', done);
-        const url = h.getAttribute(attr);
+        if (cancelled) h.dispatchEvent(new Event('uni-law:cancel'));
+        const url = cancelled ? null : h.getAttribute(attr);
         h.removeAttribute(attr);
         resolve(url);
       }
       h.removeAttribute(attr);
+      signal?.addEventListener('abort', cancel, { once: true });
       h.addEventListener('uni-law:resolved', done);
       h.dispatchEvent(new Event('uni-law:resolve', { bubbles: true }));
     });
