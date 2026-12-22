@@ -3,14 +3,12 @@ import type { ProgressSnapshot } from '@/types/storage';
 import { goals } from './goals';
 import type { TaskData } from './state';
 
-// 只传输可重建进度的字段。派发和回执由后台记账，页面无权把它们回滚。
 export function pack(t: TaskData): ProgressSnapshot {
   const { position } = t;
   return {
     day: t.day,
     mode: t.mode === 'paused' ? 'paused' : 'running',
     interruptedAt: t.interruptedAt,
-    // 面板提示可能含文章标题，不能从提示文本反推落盘内容。
     reason: t.mode === 'paused' ? t.pauseReason || '任务已暂停。' : '',
     page: t.page,
     paged: t.paged,

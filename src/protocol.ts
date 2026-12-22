@@ -18,7 +18,6 @@ export type HistoryData = { scope: string; rows: HistoryRow[] };
 type Account = { account: string };
 type Mode = 'running' | 'paused' | 'stopped';
 
-// 每个键一次定义负载和回复。false 是后台拒绝，open 的 null 表示通信中断，结果未知。
 export interface ToBackground {
   connect: [Account & { discarded?: boolean }, ConnectionResult];
   start: [SnapshotMessage, true | Failure];

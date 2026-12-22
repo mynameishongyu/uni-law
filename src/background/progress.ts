@@ -6,7 +6,6 @@ import type { CheckpointResult, Job, ProgressSnapshot, SavedProgress } from '@/t
 import type { Session } from './session';
 import type { Storage } from './storage';
 
-// 只在后台的串行写队列中调用。持久化任务与历史分表，运行时的标签归属仅存本次会话。
 export function createProgress(storage: Storage, session: Session) {
   const { fingerprint } = platform;
   const { children, stop } = session;
@@ -25,7 +24,6 @@ export function createProgress(storage: Storage, session: Session) {
     clearHistory,
   } = storage;
 
-  // 启动、恢复和自动换栏在同一写队列里检查占用，不能只在首次启动时检查。
   async function conflict(id: number, scope: string, route: string, windowId: number, goal: boolean) {
     for (const [key, other] of await entries('job:')) {
       if (key === jobKey(id)) continue;
@@ -48,7 +46,6 @@ export function createProgress(storage: Storage, session: Session) {
     if (saved && saved.run !== job.run) return '此列表有未结束的进度，请先在原列表恢复或停止任务。';
   }
 
-  // 不落盘页面链接、姓名、文章标题、DOM 或积分页文档 ID。
   async function save(job: Job, data: ProgressSnapshot, initial = false) {
     const previous = initial ? null : await active(job);
     if ((!initial || data.restoring) && !previous) return false;
@@ -77,7 +74,6 @@ export function createProgress(storage: Storage, session: Session) {
     if (job.route === route) return save(job, state);
     const blocked = await destination(id, job, route);
     if (blocked) {
-      // 发生冲突时保存上一栏目的游标，目标列表中的另一份进度保持不变。
       const previous = await active(job);
       if (!previous) return false;
       const row = previous.mode === 'paused' ? undefined : historyRow(job, previous, '已暂停', blocked);
@@ -90,7 +86,6 @@ export function createProgress(storage: Storage, session: Session) {
     return result;
   }
 
-  // 先记文章编号，再创建标签页。即使原文档在回执前消失，恢复后也不会再派发这一篇。
   async function reserve(job: Job, article: string) {
     const state = await active(job);
     if (!state || state.seen.includes(article)) return false;
@@ -157,19 +152,16 @@ export function createProgress(storage: Storage, session: Session) {
     }
   }
 
-  // 匹配原文档的标签，或在浏览器重启后接管没有活动所有者的进度。其他列表不能抢占。
   async function connect(msg: Command<'connect'>, sender: Sender): Promise<ConnectionResult> {
     const { id, windowId } = sender.tab;
     const scope = msg.account ? `account:${await fingerprint(msg.account)}` : `tab:${id}`;
     const route = await fingerprint(sender.url);
     const old = await get(jobKey(id));
-    // 用户资料可能晚于列表加载，不能把已有账号任务降为临时任务。
     if (!msg.account && old?.scope?.startsWith('account:'))
       return { blocked: '正在等待原任务的账号信息，请确认已登录。' };
     const previous = old?.scope === scope ? await active(old) : null;
     const warm = !!old && previous?.route === route;
     if (old && !warm) {
-      // 重新连接到不同的列表不是主动停止，保留原列表的进度。
       await interrupted(id);
       await stop(id);
     }

@@ -31,7 +31,6 @@ export const checkpoint: ProgressSnapshot = {
   goal: null,
 };
 
-// 测试桩只实现当前用例需要的消息，业务代码仍受完整协议约束。
 export const stubRequest = (fn: (kind: keyof ToBackground, data?: object) => Promise<unknown>) =>
   fn as RequestBackground;
 
@@ -108,7 +107,6 @@ export function content(
   return { app, events, url };
 }
 
-// 同一用例可以创建多个独立浏览器配置，分别控制重启时保留哪个存储区。
 function memoryStorage() {
   const data = new Map<string, unknown>();
   return {

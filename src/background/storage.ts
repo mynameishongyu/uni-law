@@ -2,7 +2,6 @@ import type { HistoryRow, Job, SavedProgress, StorageRecords } from '@/types/sto
 import { createDatabase, historyLimit } from './database';
 
 export function createStorage(store: typeof chrome.storage.session, db = createDatabase()) {
-  // 窗口、文档、文章链接和匿名任务仅在浏览器会话内有效。
   const jobKey = (id: number) => `job:${id}` as const;
   const childKey = (id: number) => `child:${id}` as const;
   const pointsKey = (id: number) => `points:${id}` as const;
@@ -37,7 +36,6 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
     return (await db.progress.where('[scope+state.route]').equals([scope, route]).first())?.state;
   }
 
-  // 同一账号按自增主键倒序，毫秒时间戳相同时仍按写入顺序展示。
   const history = (scope: string) => db.history.where('scope').equals(scope).reverse();
 
   async function readHistory(scope: string): Promise<HistoryRow[]> {
@@ -73,7 +71,6 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
       return;
     }
     try {
-      // 暂停、恢复和结束时，进度变更与历史归档共同提交。
       await db.transaction('rw', db.progress, db.history, async () => {
         if (terminal) await db.progress.delete([scope, run]);
         else await db.progress.put({ scope, state });
@@ -81,12 +78,10 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
         await history(scope).offset(historyLimit).delete();
       });
     } catch (error) {
-      // 历史归档失败不能让已暂停的任务在重启后继续运行。新事务只写进度。
       if (!terminal && state.mode === 'paused') {
         await db.progress.put({ scope, state });
         return { historyFailed: true } as const;
       }
-      // 写历史失败时仍要尊重主动停止，避免下次自动恢复。
       if (terminal) await db.progress.delete([scope, run]);
       throw error;
     }

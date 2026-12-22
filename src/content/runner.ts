@@ -7,7 +7,6 @@ import { createNavigation } from './navigation';
 import { createStep } from './step';
 import type { Render, Services, Task } from './types';
 
-// 定时器只属于当前文档。后台负责持久化进度，接管时必须先核对原列表。
 export function createRunner(services: Services, { render, repaint }: Render) {
   const { list, runtime, recovery } = services;
   const { LIST } = platform;
@@ -55,7 +54,6 @@ export function createRunner(services: Services, { render, repaint }: Render) {
       if (task !== t || t.mode === 'done' || pending !== t.saving) return;
       t.saving = null;
       if (typeof result === 'object' && 'blocked' in result) {
-        // 后台已将上一栏目的进度置为暂停。等用户解除占用后重新申请目标栏目。
         t.savedStamp = '';
         markPaused(t, result.blocked);
       } else if (!result) {
@@ -214,7 +212,6 @@ export function createRunner(services: Services, { render, repaint }: Render) {
 
   async function drive(t: Task) {
     if (t.busy || t.timer || !running(t)) return;
-    // 继续或换栏后等待后台确认归属，保留等待期间已到达的轮询。
     t.driveAfterSave = Boolean(t.saving);
     if (t.driveAfterSave) return;
     const epoch = t.epoch,
@@ -233,7 +230,6 @@ export function createRunner(services: Services, { render, repaint }: Render) {
     }
   }
 
-  // 消息或定时器可能刚刚改变任务状态，只响应画面上对应的操作。
   function control(expected: Mode, settings?: TaskOptions) {
     const action = controlAction(task?.mode ?? 'idle', expected);
     if (action === 'ignore') return;

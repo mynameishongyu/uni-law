@@ -15,7 +15,6 @@ export default defineConfig({
     css: { postcss: { plugins: [tailwindcss()] } },
     dev: { sourcemap: { css: true } },
   }),
-  // 开发时由维护者在自己的测试配置中加载扩展。
   webExt: { disabled: true },
   manifestVersion: 3,
   manifest: {

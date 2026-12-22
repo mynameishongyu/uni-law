@@ -11,7 +11,6 @@ export function createRuntime() {
   const spinning = () => shown('.ant-spin-spinning').length > 0;
   const compact = (el: Element | undefined) => text(el).replace(/\s+/g, '');
 
-  // 只取当前用户的明确标识，不使用昵称、登录凭据或文章作者。
   function account() {
     const clean = (value: unknown) =>
       (typeof value === 'string' || typeof value === 'number') &&
@@ -34,9 +33,7 @@ export function createRuntime() {
           const id = clean(profile.userId || profile.staffId || profile.id || profile.loginName);
           if (id) return id;
         }
-      } catch {
-        /* 存储不可用或尚未加载 */
-      }
+      } catch {}
     }
     return '';
   }
@@ -50,7 +47,6 @@ export function createRuntime() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     try {
       return await Promise.race([
-        // 单页应用切栏不会更换文档，sender.url 可能仍是文档首次加载的地址。
         chrome.runtime
           .sendMessage({ kind, ...data, pageHash: location.hash })
           .then((value: Reply<K> | undefined) => value ?? lost),

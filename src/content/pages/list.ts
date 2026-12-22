@@ -3,7 +3,6 @@ export function createList(runtime: Runtime) {
   const { text, visible, compact, shown, spinning, disabled } = runtime;
   const header = '.publicity-more-right-cart-list-header';
 
-  // 标题可含 SVG、图标或空节点。已读标记不参与文章匹配。
   const read = (h: HTMLElement) =>
     /(^|\s)已读$/.test(text(h)) || [...h.children].some(c => text(c) === '已读');
   const name = (h: HTMLElement) =>
@@ -11,7 +10,6 @@ export function createList(runtime: Runtime) {
       .replace(/\s*已读\s*$/, '')
       .trim();
 
-  // 平台同名条目按“分组 + 栏目”区分。只查左侧栏目卡片，不触碰页面其他菜单。
   const card = '.publicity-more-left-cart';
   const group = `${card}-column`;
   const item = `${group}-list-item`;
@@ -64,7 +62,6 @@ export function createList(runtime: Runtime) {
     ).some(e => /暂无数据|暂无内容|暂无文章|暂无相关数据|没有数据|No data/i.test(text(e)));
   }
 
-  // 切栏时只向任务传递节点标识，不让任务持有旧列表的 DOM。
   const rows = new WeakMap<HTMLElement, number>();
   let sequence = 0;
   function snapshot() {
@@ -144,7 +141,6 @@ export function createList(runtime: Runtime) {
     return !crumbs.length || (crumbs.includes(section) && crumbs.includes(label));
   }
 
-  // 与主页面脚本约定事件名。每次解析后立即移除文章地址。
   function getTarget(h: HTMLElement) {
     const attr = 'data-uni-law-destination';
     return new Promise<string | null>(resolve => {

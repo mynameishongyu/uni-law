@@ -18,7 +18,6 @@ test('后台连接尚未完成时重载扩展，卸载后的面板不会被旧�
     calls.push('mount');
     return { draw: () => calls.push('draw'), destroy: () => calls.push('destroy') };
   });
-  // 旧脚本的 Chrome API 随扩展重载一起失效。
   vi.stubGlobal('chrome', {});
   events.dispose!();
   events.tick!();

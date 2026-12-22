@@ -13,7 +13,6 @@ const goal = v.object({
   range: v.optional(v.object({ start: word, end: word })),
 });
 
-// 按白名单读取。账号、地址、标题和前端临时字段不能随对象展开进入数据库。
 const snapshot = v.object({
   mode: v.picklist(['running', 'paused']),
   page,
@@ -28,7 +27,6 @@ const snapshot = v.object({
   includeRead: v.boolean(),
   multi: v.boolean(),
   place: v.nullish(column),
-  // 同一时刻只可能在翻页或切栏。目标分别是页码或栏目。
   destination: v.optional(v.union([page, column])),
   visited: v.array(word),
   reason: v.string(),

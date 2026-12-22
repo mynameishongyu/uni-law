@@ -9,7 +9,6 @@ import { createProgress } from './progress';
 import { createSession } from './session';
 import { createStorage } from './storage';
 
-// 在启动事件中同步注册所有监听器，唤醒时从会话存储取得原任务。
 export function startWorker(api: typeof chrome, storage = createStorage(api.storage.session)) {
   const session = createSession(api, storage);
   const progress = createProgress(storage, session);
@@ -59,7 +58,6 @@ export function startWorker(api: typeof chrome, storage = createStorage(api.stor
       return false;
     if (msg.kind === 'connect' && sender.documentLifecycle && sender.documentLifecycle !== 'active')
       return false;
-    // 站点、路径、标签页和文档始终以浏览器为准。脚本只能补充当前页内路由。
     if (!sender.url) return false;
     const url = new URL(sender.url);
     if (!platform.inApp(url)) return false;
@@ -103,7 +101,6 @@ export function startWorker(api: typeof chrome, storage = createStorage(api.stor
   }
   api.runtime.onMessage.addListener((msg, sender, reply) => {
     if (!msg || typeof msg.kind !== 'string') return false;
-    // 查询 UI 可能需要数秒，不占住后台页的接管、退出和清理队列。
     const enqueue = msg.kind === 'score' ? afterWrites : ordered;
     enqueue(() => handle(msg, sender)).then(reply, () => reply(msg.kind === 'open' ? null : false));
     return true;

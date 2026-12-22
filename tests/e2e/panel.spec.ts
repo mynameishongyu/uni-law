@@ -17,7 +17,6 @@ test('深色面板隔离网页样式，悬浮提示和弹窗保留在封闭容�
   expect((await panel.measure('textbox')).border).toBe('1px');
   expect(await page.evaluate(() => getComputedStyle(document.body).colorScheme)).toBe('light');
 
-  // 后台连通后提示消失，面板高度才稳定。
   await panel.measure('button', '开启自动化');
   const fold = await panel.measure('button', '收起');
   await page.mouse.move(fold.x, fold.y);

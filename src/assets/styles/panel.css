@@ -2,7 +2,6 @@
 @source "../../components/ui";
 @source "../../panel";
 
-/* 尺寸按默认 16px 的根字号换算，避免宿主页面的 rem 缩放整个插件。 */
 @theme inline {
   --text-xs: 12px;
   --text-sm: 14px;
@@ -24,7 +23,6 @@
 }
 
 @layer base {
-  /* Chrome 不在 Shadow DOM 内注册 @property。在这里提供局部默认值，不修改宿主页面。 */
   *, ::before, ::after {
     --tw-translate-x: 0;
     --tw-translate-y: 0;

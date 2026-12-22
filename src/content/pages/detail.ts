@@ -35,7 +35,6 @@ export function createDetail(
     void claim(detail);
   }
 
-  // 先解除当前文档的管理状态。异步回执只允许操作原来认领的页面。
   function leave() {
     if (!detail) return;
     detail = null;
@@ -85,7 +84,6 @@ export function createDetail(
       }
       if (mode !== 'running') return leave();
 
-      // 授权期间页面可能重绘。重新查找按钮并确认稳定后才能操作。
       const button = observe(d);
       if (!button || spinning()) return;
       if (!active(button)) {

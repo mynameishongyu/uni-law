@@ -2,12 +2,10 @@ import type { Snapshot } from '@/content/pages/list';
 import { columnAction, pageAction, samePage, turnAction } from '@/task/navigation';
 import type { Column } from '@/types/storage';
 import type { Hooks, Services, Task } from './types';
-// 一次只推进一个页面或栏目。等待目标列表稳定后才重置游标。
 export function createNavigation({ list, runtime }: Services, { pause, stop, finish }: Hooks) {
   const { disabled, visible, spinning } = runtime;
   const { gotoPage, menu: readMenu, queryButton, matchesBreadcrumb } = list;
 
-  // 重绘期间分页器缺失时 snapshot 会给出默认的第 1 页，不能据此结束或跳过任务。
   const incomplete = (t: Task, s: Snapshot) =>
     !s.valid || (t.paged && !s.bar) || (t.column && !s.column) || (t.selected && !s.selected);
   const changedColumn = (t: Task, s: Snapshot) =>
@@ -43,7 +41,6 @@ export function createNavigation({ list, runtime }: Services, { pause, stop, fin
     t.invalidAt = 0;
   }
 
-  // 刷新前记住目标页。只有页码和内容都匹配才允许继续。
   function transition(t: Task, s: Snapshot, now: number) {
     const p = t.position;
     if (p.kind !== 'flip' && p.kind !== 'query') return;
@@ -122,7 +119,6 @@ export function createNavigation({ list, runtime }: Services, { pause, stop, fin
     return true;
   }
 
-  // 到达当前组最后一个可见栏目时才展开，按页面顺序走到末组，不绕回。
   function nextColumn(t: Task, s: Snapshot, now: number) {
     const menu = readMenu();
     if (menu.error) {

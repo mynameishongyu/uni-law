@@ -52,7 +52,6 @@ type Position =
       jumped?: boolean;
     };
 
-// 运行模式和页面位置独立。暂停不会丢弃尚未完成的翻页或切栏。
 export function controlAction(mode: Mode, expected: Mode) {
   if (mode !== expected) return 'ignore';
   if (mode === 'running') return 'pause';

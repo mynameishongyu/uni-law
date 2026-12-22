@@ -248,7 +248,6 @@ test('历史保留最近 100 条，按账号清空后另一个账号仍可查看
   const env = worker();
   const { send } = env;
   await start(env);
-  // 时间戳相同也按写入顺序倒排。
   vi.spyOn(Date, 'now').mockReturnValue(1);
   await send(request('end', { reason: '甲的任务' }), sender);
   for (let i = 0; i < 101; i++) {
@@ -369,7 +368,6 @@ test('后台休眠后重新加载脚本，原详情页仍能认领并且只结�
   const env = worker();
   await start(env);
   expect(await env.send(open, sender)).toBe(true);
-  // 同一浏览器会话保留 IndexedDB 和会话存储，丢弃 worker 的全部内存和监听器。
   const { send, tabs, listeners } = worker(env, env.session);
   const detail = { ...sender, tab: { id: 21, windowId: 2 }, documentId: 'detail', url: open.url };
   const closed: number[] = [];

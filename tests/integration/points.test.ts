@@ -28,7 +28,6 @@ afterEach(() => {
 });
 
 function query() {
-  // jsdom 没有布局，模拟页中的所有元素都可见。
   const points = createPoints({
     ...createRuntime(),
     shown: (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(selector)),

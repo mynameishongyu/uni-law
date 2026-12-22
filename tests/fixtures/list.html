@@ -16,7 +16,6 @@
   const items = document.querySelectorAll('.ant-pagination-item');
   function show(page) {
     items.forEach((item, i) => item.classList.toggle('ant-pagination-item-active', i + 1 === page));
-    // 默认开启「已读文章也核对点赞」。列表的已读标记不代表后台收到详情页回执。
     document.querySelector('main').innerHTML = `
       <div class="publicity-more-right-cart-list-header">
         <a href="#/publicity/operationsManagement/review/index?articleId=post-${page}">测试文章 ${page}</a>

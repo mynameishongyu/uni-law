@@ -7,7 +7,6 @@ type Database = Dexie & {
   history: Table<{ scope: string; row: HistoryRow }, number>;
 };
 
-// 只由扩展的 Service Worker 打开。按任务更新，按账号和列表定位重启后的进度。
 export function createDatabase(options?: DexieOptions) {
   const db = new Dexie('UniLaw', options) as Database;
   db.version(1).stores({

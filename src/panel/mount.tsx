@@ -14,7 +14,6 @@ import {
 
 const defaults: Settings = { target: '', kind: 'delta', multi: false, includeRead: true };
 
-// 每个列表文档只挂载一次。切换账号或恢复存档时重建表单，普通轮询保留输入焦点。
 export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelActions) {
   const host = document.createElement('div');
   host.style.cssText =
@@ -26,7 +25,6 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
   const overlays = document.createElement('div');
   overlays.lang = 'zh-CN';
   overlays.className = 'dark';
-  // 使用扩展内的 Geist，不向网页或字体服务请求资源。
   const font = new FontFace('UniLaw Geist', `url(${geist})`, { weight: '100 900', display: 'swap' });
   document.fonts.add(font);
   shadow.append(style, container, overlays);
@@ -39,7 +37,6 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
   return {
     draw(snapshot: Snapshot, state: TaskState, connection: Connection) {
       const view = panelView(snapshot, state, connection);
-      // 只比较面板展示数据，不缓存页面节点或用户输入。
       const key = JSON.stringify([revision, view, connection.ready, connection.temporary]);
       if (lastView === key) return;
       lastView = key;

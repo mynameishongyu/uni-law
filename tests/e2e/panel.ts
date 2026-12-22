@@ -15,7 +15,6 @@ export async function until<T>(message: string, check: () => T | Promise<T>): Pr
   return value;
 }
 
-// 面板位于 closed Shadow DOM，通过 Chromium 的无障碍树查找按钮并发送真实按键。
 export async function createPanel(page: Page, log: string[]) {
   const cdp = await page.context().newCDPSession(page);
   const tree = async () => (await cdp.send('Accessibility.getFullAXTree')).nodes;
@@ -34,7 +33,6 @@ export async function createPanel(page: Page, log: string[]) {
     await cdp.send('DOM.focus', { backendNodeId: node.backendDOMNodeId });
   }
   return {
-    // 从 Chromium 的无障碍节点读取真实布局，无需开放扩展的 Shadow Root。
     async measure(role: string, name?: string) {
       const node = await find(role, name);
       const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: node.backendDOMNodeId });

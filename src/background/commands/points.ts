@@ -8,7 +8,6 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
   const { store, get, put, entries, jobKey, pointsKey } = storage;
   const { gate } = session;
 
-  // 积分页只登记自身标签和文档，不需要读取浏览器里的其他网页。
   async function scoreSource(msg: Command<'points-ready' | 'points-leave'>, sender: Sender) {
     const url = new URL(sender.url),
       key = pointsKey(sender.tab.id);
@@ -37,13 +36,10 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
       try {
         const tab = await api.tabs.get(record.id);
         if (tab?.windowId === windowId) sources.push({ ...record, discarded: tab.discarded });
-      } catch {
-        /* 关闭标签页时由 onRemoved 清理 */
-      }
+      } catch {}
     }
     const source = sources[0];
     if (!source) {
-      // 启动或恢复时最多补开一次，积分页留给用户核对。
       if (msg.allowOpen) {
         const points = new URL(sender.url);
         points.hash = POINTS;
@@ -72,9 +68,7 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
       if ('waiting' in result) return { waiting: true };
       if ('error' in result) return { error: result.error };
       if (result) return { date: result.date, total: result.total, range: result.range, tabId: source.id };
-    } catch {
-      /* 异步查询期间刷新或离开积分页 */
-    }
+    } catch {}
     return { waiting: true, opening: source.id };
   }
 

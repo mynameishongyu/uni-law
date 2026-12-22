@@ -11,7 +11,6 @@ type Actions = Hooks &
     scheduleNext: (t: Task, current: () => boolean) => void;
   };
 
-// 单次推进只负责在当前快照上决定下一步。异步回执需区分任务归属和本轮是否仍在运行。
 export function createStep(
   services: Services,
   { nav, pause, stop, finish, scheduleNext, repaint, owns }: Actions
@@ -64,7 +63,6 @@ export function createStep(
       finish(t);
       return;
     }
-    // 恢复时的查分只能解锁在途文章，仍须在它返回后再查一次才能派发下一篇。
     if (t.stats.pending) g.check = 'article';
     g.fresh = true;
     t.hint = g.check ? '等待积分入账后复查' : '已核对积分，继续本次任务';
@@ -88,7 +86,6 @@ export function createStep(
       pause(t, '未识别到有效文章编号，请核对详情地址。');
       return;
     }
-    // 以文章 ID 去重，同名不同文仍可独立核对。收到后台回执后才移动游标。
     if (!t.seen.has(id)) {
       const ok = await request('open', { run: t.run, page: t.page, column: t.place?.label, url, title });
       if (ok == null) {
@@ -137,7 +134,6 @@ export function createStep(
     }
     const stats = await request('status', { run: t.run, known: t.seen.size, uncertain: t.uncertain });
     if (!current()) return;
-    // 只有异常路径同步编号。恢复游标前仍要核对实时列表，不能仅因一次超时重发。
     if (stats !== false && stats.seen) {
       t.seen = new Set(stats.seen);
       if (t.uncertain && t.seen.has(t.uncertain)) {
@@ -204,7 +200,6 @@ export function createStep(
     if (action.kind === 'wait') {
       t.hint = '等待后台返回核对结果';
       if (t.cursor < t.size) scheduleNext(t, current);
-      // 等待回执没有操作页面，绘制时复用本轮查完后台状态后的快照。
       return s;
     }
     if (action.kind === 'foreground') {

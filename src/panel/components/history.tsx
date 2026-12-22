@@ -144,7 +144,6 @@ export function HistoryTrigger({ connection }: { connection: Connection }) {
   );
 }
 
-// Base UI 的嵌套 Portal 沿用父容器，让历史、确认框和提示都留在面板的 Shadow DOM 内。
 export function HistoryDialog({
   request,
   container,
@@ -154,7 +153,6 @@ export function HistoryDialog({
   children: ReactNode;
 }) {
   const back = useRef<HTMLButtonElement>(null);
-  // 退出动画尚未结束就再次打开时，也重新读取当前账号的历史。
   const [revision, setRevision] = useState(0);
   return (
     <Dialog

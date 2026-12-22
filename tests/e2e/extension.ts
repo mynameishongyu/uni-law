@@ -77,7 +77,6 @@ export const test = base.extend<{ extension: Extension }>({
         opened.push(tab);
         log.push('打开后台标签页');
       });
-      // 只有当前列表用本地页面应答。详情页保持离线，模拟中断时还没有回执。
       await page.route(url, route =>
         route.fulfill({ path: fixture, contentType: 'text/html; charset=utf-8' })
       );

@@ -18,7 +18,6 @@ export function createRecovery(list: List) {
     };
   }
 
-  // 重新进入列表常回到第 1 页。先核对栏目，再尝试定位原页，内容匹配后才解除操作锁。
   async function locate(
     t: Task,
     s: Snapshot,
@@ -53,7 +52,6 @@ export function createRecovery(list: List) {
     if (now - r.stable < 600) return;
     const matches = (await platform.fingerprint(s.signature)) === t.signature;
     if (!current()) return;
-    // 翻页指令发出后、下一次轮询前也可能被回收。先确认原页，再补上这次翻页。
     if (!destination && s.page !== target) {
       if (!r.jumped && (s.page !== t.page || matches) && s.bar && list.gotoPage(s.bar, target)) {
         r.jumped = true;

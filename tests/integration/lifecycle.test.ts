@@ -46,7 +46,6 @@ test('任意组合的派发、接管、中断、旧文档回写和清空历史�
       attachTabs();
       await env.send(connect, list);
       expect(await env.send({ kind: 'start', run, state: checkpoint }, list)).toBe(true);
-      // 第一条必定有在途页。模型只根据输入事件更新，独立于后台返回的状态。
       const seen = new Set<string>();
       for (const [i, action] of ['a', ...events].entries()) {
         if (action === 'a' || action === 'b' || action === 'c') {
@@ -94,7 +93,6 @@ test('任意组合的派发、接管、中断、旧文档回写和清空历史�
                 expect(await env.send({ kind: 'close', account: connect.account }, detail)).toBe(true);
                 confirmed++;
               } else {
-                // 暂停时不执行关闭，用户自行关页。
                 expect(await env.send({ kind: 'close', account: connect.account }, detail)).toBe('paused');
               }
             } else if (action === 'activate') env.listeners.active!({ tabId: id });

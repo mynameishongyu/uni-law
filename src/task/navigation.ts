@@ -7,7 +7,6 @@ export function samePage(current: Page, observed: Page) {
   return observed.page === current.page && observed.signature === current.signature;
 }
 
-// 先检查最新页面证据。浏览器节流后，延迟到达的轮询也可能拿到正确的下一页。
 export function turnAction(current: Page, turn: Turn, page: TurnFacts, now: number) {
   const elapsed = now - turn.at;
   const ready = page.complete && elapsed >= 1500;

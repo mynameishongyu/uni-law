@@ -57,7 +57,6 @@ export function createListCommand(
     try {
       tab = await api.tabs.create({ windowId, active: false, url: url.href });
     } catch {
-      // 浏览器明确拒绝创建标签页时，继续任务仍可重试该文章。
       await rollback();
       return false;
     }
@@ -97,7 +96,6 @@ export function createListCommand(
     if (typeof msg.run !== 'string' || !msg.run) return false;
     if (msg.kind === 'start') {
       if (!job) return start(msg, sender);
-      // 首次注册的回复丢失时允许同一文档确认原任务，不能覆盖已派发的记录。
       return (
         job.run === msg.run &&
         job.document === sender.documentId &&
@@ -121,7 +119,6 @@ export function createListCommand(
       const missed = state.seen.length - owned.length - job.confirmed;
       if (missed < job.missed || owned.some(([, child]) => !state.seen.includes(child.article))) return false;
       if (missed > job.missed) {
-        // 预登记后未留下在途记录，不能证明已打开或已完成。沿用重启时的未确认规则。
         job.missed = missed;
         await put(jobKey(id), job);
         await storage.write(job, state);

@@ -31,7 +31,6 @@ export type Snapshot = {
 export type TaskState = { task: PanelTask | null; notice: string; inputError: boolean };
 export type PanelView = ReturnType<typeof panelView>;
 
-// 纯计算，面板文字、读屏摘要和折叠状态共用同一份任务快照。
 export const goalModes = {
   delta: { label: '本次新增', help: '从启动时的区间分数起算，含同一账号的其他操作。' },
   total: { label: '当日总分', help: '起止日期都选今天，积分类型选全部积分。' },

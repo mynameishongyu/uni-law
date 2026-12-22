@@ -11,11 +11,9 @@ export type RunningGoal = Goal & {
   reloading?: boolean;
   fresh?: boolean;
 };
-// 按北京时间确定任务日期。积分计算不依赖页面结构或浏览器接口。
 const today = (now: number) => new Date(now + 8 * 3600 * 1000).toISOString().slice(0, 10);
 const equalRange = (a: Range | null, b: Range | null) => !!a && !!b && a.start === b.start && a.end === b.end;
 
-// 持久化和手动继续只沿用积分基线与筛选条件，重新查询时不复用标签页及轮询状态。
 function snapshot({ kind, target, date, base, total, range }: Goal): Goal {
   return { kind, target, date, base, total, range };
 }
@@ -23,7 +21,6 @@ function beginCheck(goal: Goal, check: 'initial' | 'resume'): RunningGoal {
   return { ...snapshot(goal), check, after: 0, checkedAt: 0 };
 }
 
-// 同一任务的基线只取一次。核对结果和达标判断共用一个数值。
 function newGoal(input: string, kind: Goal['kind'], now: number): RunningGoal | Failure | null {
   const value = input.trim().replace(/，/g, ',');
   if (!value) return null;
@@ -50,7 +47,6 @@ function updateGoal(g: RunningGoal, score: Score, now: number) {
   g.base ??= score.total;
   g.total = score.total;
   g.checkedAt = now;
-  // 分数可能延迟入账。无变化时再查一次，已读已赞的文章也可能没有新增。
   g.check = g.check === 'article' && unchanged ? 'retry' : '';
   g.after = g.check ? now + 2200 : 0;
   return '';

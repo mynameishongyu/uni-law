@@ -54,7 +54,6 @@ export async function build(directory: string) {
 
   const zip = new JSZip();
   for (const name of runtimeFiles(manifest)) {
-    // 固定时间、权限和文件顺序，让同一份源码的构建结果可复现。
     zip.file(`uni-law/${name}`, readSource(name === 'LICENSE' ? root : output, name), {
       createFolders: false,
       date: new Date('1980-01-01T00:00:00Z'),

@@ -160,7 +160,6 @@ test.each(['close', 'release'])('%s 计数写入后后台中断，重新唤醒�
   env.tabs.get.mockResolvedValue({ ...detail.tab, active: false, url: open.url });
   expect(await env.send({ kind: 'claim', account: connect.account }, detail)).toBe(true);
   env.tabs.sendMessage.mockResolvedValueOnce('running').mockResolvedValueOnce(true);
-  // 让写入会话统计后的下一步无法执行，再从原有会话启动后台。
   vi.spyOn(console, 'warn').mockImplementation(() => {});
   vi.spyOn(env.session, 'remove').mockRejectedValueOnce(new Error('后台已终止'));
   await env.send({ kind, account: connect.account }, detail);

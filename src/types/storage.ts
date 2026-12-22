@@ -12,7 +12,6 @@ export type HistoryRow = {
   missed: number;
 };
 
-// 键前缀决定存储值的类型。这里只声明后台读写的数据，不向运行时注入代码。
 export interface StorageRecords {
   [key: `job:${string}`]: {
     scope: string;
