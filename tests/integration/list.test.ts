@@ -55,6 +55,19 @@ test.each(['超时', '取消', '多条地址', '页面切换'])('详情解析遇
   expect(vi.getTimerCount()).toBe(0);
 });
 
+test('扩展失效立即终止详情地址解析，恢复 window.open 并清除等待', async () => {
+  const controller = new AbortController();
+  const current = createList(createRuntime(controller.signal));
+  const row = document.querySelector('div')!;
+  const original = window.open;
+  const result = current.getTarget(row);
+  expect(window.open).not.toBe(original);
+  controller.abort();
+  await expect(result).resolves.toBeNull();
+  expect(window.open).toBe(original);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
 test('同名文章以链接区分，已读标记变化不改变正文签名', async () => {
   const row = document.querySelector('div')!;
   row.innerHTML = `<a href="${detail}">相同标题</a>`;

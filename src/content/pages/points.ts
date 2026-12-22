@@ -1,3 +1,4 @@
+import pWaitFor from 'p-wait-for';
 import type { Runtime } from '@/content/runtime';
 import { platform } from '@/platform';
 import type { ToPage } from '@/protocol';
@@ -8,7 +9,7 @@ type Result = ToPage['query-points'][1];
 
 export function createPoints(runtime: Runtime) {
   const { POINTS } = platform;
-  const { compact, disabled, shown, text, typing } = runtime;
+  const { compact, disabled, shown, text, typing, signal: lifecycle } = runtime;
   const { today, equalRange } = goals;
 
   const dayOf = (date: string) =>
@@ -44,19 +45,22 @@ export function createPoints(runtime: Runtime) {
   const hasQueryError = () => shown('.ant-message-error,.ant-notification-notice-error').length > 0;
   const filterHelp = '请在“我的积分”选择截至今天的区间和“全部积分”，查询后继续。';
 
-  let querying = false;
+  let pending: AbortController | undefined;
+  const cancel = () => pending?.abort();
+  lifecycle?.addEventListener('abort', cancel, { once: true });
+
   async function queryScore(query: Query): Promise<Result> {
-    if (querying) return { waiting: true };
-    querying = true;
+    if (lifecycle?.aborted || !onPoints()) return { error: '积分页已离开，请检查后继续。' };
+    if (pending) return { waiting: true };
+    pending = new AbortController();
     try {
-      return await readScore(query);
+      return await readScore(query, pending.signal);
     } finally {
-      querying = false;
+      pending = undefined;
     }
   }
 
-  async function readScore({ range, scope }: Query): Promise<Result> {
-    if (!onPoints()) return { error: '积分页已离开，请检查后继续。' };
+  async function readScore({ range, scope }: Query, signal: AbortSignal): Promise<Result> {
     if (shown(scoreArea).length !== 1)
       return { waiting: true, reason: '未识别到积分区域，请刷新“我的积分”后继续。' };
     if (loading()) return { waiting: true, reason: '积分列表仍在加载，请检查“我的积分”后继续。' };
@@ -67,7 +71,8 @@ export function createPoints(runtime: Runtime) {
       if (`account:${await platform.fingerprint(user)}` !== scope)
         return { error: '积分页账号不一致，已暂停。' };
     }
-    if (!onPoints() || runtime.account() !== user) return { error: '积分页或账号已变化，请重新核对。' };
+    if (signal.aborted || !onPoints() || runtime.account() !== user)
+      return { error: '积分页或账号已变化，请重新核对。' };
     const day = today(Date.now());
     const form = filters();
     if (!form?.range.start || !form.range.end || !form.type)
@@ -90,73 +95,60 @@ export function createPoints(runtime: Runtime) {
     const before = rangeNow();
     const beforeKey = JSON.stringify(before);
     const waiting = () => loading() || disabled(btn) || btn.classList.contains('ant-btn-loading');
-    return await new Promise<Result>(resolve => {
-      let timer: ReturnType<typeof setTimeout>,
-        timeout: ReturnType<typeof setTimeout>,
-        updated = false,
-        stableSince = 0,
-        last = '',
-        finished = false;
-      const observer = new MutationObserver(records => {
-        for (const mutation of records) {
-          const e = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement;
-          if (!e?.closest(scoreArea)) continue;
-          if (
-            e.closest('tbody,.ant-empty,.ant-table-placeholder,.warning,[aria-busy="true"]') ||
-            /ant-spin-spinning|ant-spin-blur|ant-btn-loading/.test(mutation.oldValue || '') ||
-            (mutation.attributeName === 'aria-busy' && mutation.oldValue === 'true') ||
-            (e === btn && mutation.attributeName === 'disabled' && mutation.oldValue !== null) ||
-            [...mutation.addedNodes].some(
-              n => n instanceof Element && n.matches('tbody,.ant-spin-spinning,.ant-empty')
-            )
+    let updated = false,
+      stableSince = 0,
+      last = '';
+    const observer = new MutationObserver(records => {
+      for (const mutation of records) {
+        const e = mutation.target instanceof Element ? mutation.target : mutation.target.parentElement;
+        if (!e?.closest(scoreArea)) continue;
+        if (
+          e.closest('tbody,.ant-empty,.ant-table-placeholder,.warning,[aria-busy="true"]') ||
+          /ant-spin-spinning|ant-spin-blur|ant-btn-loading/.test(mutation.oldValue || '') ||
+          (mutation.attributeName === 'aria-busy' && mutation.oldValue === 'true') ||
+          (e === btn && mutation.attributeName === 'disabled' && mutation.oldValue !== null) ||
+          [...mutation.addedNodes].some(
+            n => n instanceof Element && n.matches('tbody,.ant-spin-spinning,.ant-empty')
           )
-            updated = true;
-        }
-        if (waiting()) {
+        )
           updated = true;
-          stableSince = 0;
-        }
-      });
-      function finish(result: Result) {
-        if (finished) return;
-        finished = true;
-        observer.disconnect();
-        clearTimeout(timeout);
-        clearTimeout(timer);
-        resolve(result);
       }
-      function poll() {
-        if (!onPoints() || today(Date.now()) !== day || runtime.account() !== user)
-          return finish({ error: '积分页、账号或日期已变化，请重新核对。' });
-        if (hasQueryError()) return finish({ error: '积分页提示查询失败，请核对后继续。' });
-        if (waiting()) {
-          updated = true;
-          stableSince = 0;
-        } else {
-          const score = rangeNow(),
-            key = JSON.stringify(score);
-          if (score && key !== beforeKey) updated = true;
-          if (key !== last) {
-            last = key;
-            stableSince = 0;
-          }
-          if (updated) {
-            if (!stableSince) stableSince = Date.now();
-            if (Date.now() - stableSince >= 800) {
-              const current = filters();
-              if (
-                !score ||
-                !equalRange(score, selectedRange) ||
-                current?.type !== '全部积分' ||
-                !equalRange(current.range, selectedRange)
-              )
-                return finish({ error: '积分筛选条件和结果不一致，请重新查询后继续。' });
-              return finish({ date: day, total: score.total, range: selectedRange });
-            }
-          }
-        }
-        timer = setTimeout(poll, 200);
+      if (waiting()) {
+        updated = true;
+        stableSince = 0;
       }
+    });
+
+    function poll() {
+      if (!onPoints() || today(Date.now()) !== day || runtime.account() !== user)
+        return pWaitFor.resolveWith({ error: '积分页、账号或日期已变化，请重新核对。' });
+      if (hasQueryError()) return pWaitFor.resolveWith({ error: '积分页提示查询失败，请核对后继续。' });
+      if (waiting()) {
+        updated = true;
+        stableSince = 0;
+        return false;
+      }
+      const score = rangeNow(),
+        key = JSON.stringify(score);
+      if (score && key !== beforeKey) updated = true;
+      if (!updated) return false;
+      if (key !== last || !stableSince) {
+        last = key;
+        stableSince = Date.now();
+      }
+      if (Date.now() - stableSince < 800) return false;
+      const current = filters();
+      if (
+        !score ||
+        !equalRange(score, selectedRange) ||
+        current?.type !== '全部积分' ||
+        !equalRange(current.range, selectedRange)
+      )
+        return pWaitFor.resolveWith({ error: '积分筛选条件和结果不一致，请重新查询后继续。' });
+      return pWaitFor.resolveWith({ date: day, total: score.total, range: selectedRange });
+    }
+
+    try {
       observer.observe(document.body, {
         subtree: true,
         childList: true,
@@ -165,23 +157,25 @@ export function createPoints(runtime: Runtime) {
         attributeFilter: ['class', 'disabled', 'aria-busy'],
         attributeOldValue: true,
       });
-      timeout = setTimeout(
-        () =>
-          finish({
+      btn.click();
+      return await pWaitFor<Result>(poll, {
+        interval: 200,
+        signal,
+        timeout: {
+          milliseconds: 12_000,
+          fallback: () => ({
             error: !equalRange(before, selectedRange)
               ? filterHelp
               : '未确认积分页已更新，已暂停。请检查“查询”结果后继续。',
           }),
-        12000
-      );
-      try {
-        btn.click();
-        poll();
-      } catch {
-        finish({ error: '积分查询失败，请检查积分页。' });
-      }
-    });
+        },
+      });
+    } catch {
+      return { error: signal.aborted ? '积分查询已取消，请重新核对。' : '积分查询失败，请检查积分页。' };
+    } finally {
+      observer.disconnect();
+    }
   }
 
-  return { onPoints, queryScore };
+  return { onPoints, queryScore, cancel };
 }

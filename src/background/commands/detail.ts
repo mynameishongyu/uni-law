@@ -67,7 +67,7 @@ export function createDetailCommand(api: typeof chrome, storage: Storage, sessio
       id,
       { kind: 'confirm-close', url: rec.url },
       { documentId: rec.document }
-    );
+    ).catch(() => false);
     if (confirmed !== true || !safeTab(await api.tabs.get(id), rec)) {
       await settle(id, 'missed');
       return false;

@@ -30,7 +30,10 @@ export function createRecovery(list: List) {
     if (r.kind !== 'locate') return;
     const page = typeof r.target === 'string' ? r.target : undefined;
     const target = page ?? t.page;
-    const fail = () => pause(t, `无法确认原栏目第 ${target} 页，请核对栏目、页码和文章后继续。`);
+    const fail = () => {
+      r.stamp = undefined;
+      pause(t, `无法确认原栏目第 ${target} 页，请核对栏目、页码和文章后继续。`);
+    };
     const destination = typeof r.target === 'object' && r.target.key === s.selected ? r.target : undefined;
     const ready = destination
       ? s.valid &&
@@ -38,13 +41,15 @@ export function createRecovery(list: List) {
         (!t.column || s.column) &&
         list.matchesBreadcrumb(destination.section, destination.label)
       : !nav.incomplete(t, s) && !nav.changedColumn(t, s);
+    const expired = now - r.since >= 20_000;
     if (!ready) {
       r.stable = 0;
-      if (now - r.since >= 20000) fail();
+      if (expired) fail();
       return;
     }
     const stamp = JSON.stringify([s.page, s.selected, s.column, s.signature]);
     if (!r.stable || r.stamp !== stamp) {
+      if (expired && r.stamp !== undefined) return fail();
       r.stable = now;
       r.stamp = stamp;
       return;
@@ -56,6 +61,7 @@ export function createRecovery(list: List) {
       if (!r.jumped && (s.page !== t.page || matches) && s.bar && list.gotoPage(s.bar, target)) {
         r.jumped = true;
         r.stable = 0;
+        r.stamp = undefined;
         r.since = now;
       } else if (now - r.since >= 15000) fail();
       return;

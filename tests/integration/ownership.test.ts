@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
 import { appBase, content, checkpoint as defaults, stubRequest, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
@@ -77,7 +78,7 @@ test('切栏撞上其他任务时保留各自进度，冲突解除前不能派�
   const records = await db.progress.toArray();
   expect(new Set(records.map(p => p.state.route)).size).toBe(2);
   expect(records.find(p => p.state.run === start.run)!.state).toMatchObject({ mode: 'paused', column: '甲' });
-  await send({ kind: 'end', run: 'other' }, other);
+  await send({ kind: 'end', run: 'other', reason: '手动停止' }, other);
   expect(await send(change, tab(1))).toBe(true);
   expect(await send({ ...open, pageHash: second }, tab(1))).toBe(true);
 });
@@ -283,4 +284,113 @@ test('缺少 getKeys 时仍能查询和释放原任务的详情页', async () =>
   env.listeners.removed!(1);
   expect((await env.send(connect, tab(2))).stats).toMatchObject({ pending: 0, missed: 1 });
   expect((await env.session.get('child:3'))['child:3']).toBeUndefined();
+});
+
+test('非法消息不会打开文章、覆盖进度或提前归档任务', async () => {
+  const { send, db, tabs } = await setup();
+  const before = await db.progress.toArray();
+  const { run } = start;
+  const invalid: object[] = [
+    { ...open, unreadIndex: -1 },
+    { ...open, title: '  ' },
+    { ...open, url: '无效地址' },
+    { kind: 'status', run, known: -1 },
+    { kind: 'checkpoint', run, state, readFlags: ['false'] },
+    { kind: 'score', run, allowOpen: 'true' },
+    { kind: 'unknown', run },
+  ];
+  for (const kind of ['prepare-end', 'end']) {
+    invalid.push(
+      { kind, run },
+      { kind, run, reason: '停止', finalTotal: -1 },
+      { kind, run, reason: '停止', status: '运行中' },
+      { kind, run, reason: '停止', readFlags: [1] }
+    );
+  }
+  for (const message of invalid) expect(await send(message, tab(1))).toBe(false);
+  expect(await db.progress.toArray()).toEqual(before);
+  expect(await db.history.count()).toBe(0);
+  expect(tabs.create).not.toHaveBeenCalled();
+  expect(await send(open, tab(1))).toBe(true);
+});
+
+test('一个窗口的授权超时后，另一个窗口可继续读取历史，迟到的许可不能打开文章', async () => {
+  const { send, tabs } = await setup();
+  const other = { ...tab(2, second), tab: { id: 2, windowId: 3 } };
+  await send({ ...connect, account: 'other' }, other);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<string>();
+  tabs.sendMessage.mockImplementationOnce(() => {
+    asked.resolve();
+    return answer.promise;
+  });
+  const opening = send(open, tab(1));
+  await asked.promise;
+  const history = send({ kind: 'history' }, other);
+  await vi.advanceTimersByTimeAsync(2500);
+  await expect(opening).resolves.toBe(false);
+  await expect(history).resolves.toMatchObject({ rows: [] });
+  answer.resolve('running');
+  expect(await send({ kind: 'status', run: start.run }, tab(1))).toMatchObject({ pending: 0, seen: [] });
+  expect(tabs.create).not.toHaveBeenCalled();
+});
+
+test('派发、保存和停止并发到达时只归档一次，旧进度不会重新激活任务', async () => {
+  await fc.assert(
+    fc.asyncProperty(fc.scheduler(), async scheduler => {
+      const { send, tabs, db } = await setup();
+      const { run } = start;
+      const end = { kind: 'end', run, reason: '手动停止' };
+      const messages = [
+        open,
+        open,
+        { kind: 'checkpoint', run, state },
+        { ...end, kind: 'prepare-end' },
+        end,
+        end,
+      ];
+      const replies = messages.map(message =>
+        scheduler.schedule(Promise.resolve(message), message.kind).then(msg => send(msg, tab(1)))
+      );
+      await scheduler.waitIdle();
+      await Promise.all(replies);
+      const opened = tabs.create.mock.calls.length;
+      expect(opened).toBeLessThanOrEqual(1);
+      expect(await db.progress.count()).toBe(0);
+      expect((await send({ kind: 'history' }, tab(1))).rows).toMatchObject([
+        { status: '已停止', reason: end.reason, missed: opened },
+      ]);
+      expect(await send(open, tab(1))).toBe(false);
+    }),
+    { numRuns: 24, seed: 20261222 }
+  );
+});
+
+test('详情页的关闭确认超时后保留标签页，迟到的确认不会修改成果', async () => {
+  const { send, tabs } = await setup();
+  tabs.get.mockResolvedValue({ windowId: 2 });
+  expect(await send(open, tab(1))).toBe(true);
+  const detail = { ...tab(3), url: open.url };
+  const { account } = connect;
+  expect(await send({ kind: 'claim', account }, detail)).toBe(true);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const asked = Promise.withResolvers<void>();
+  const answer = Promise.withResolvers<boolean>();
+  tabs.sendMessage.mockResolvedValueOnce('running').mockImplementationOnce(() => {
+    asked.resolve();
+    return answer.promise;
+  });
+  const closing = send({ kind: 'close', account, liked: true }, detail);
+  await asked.promise;
+  await vi.advanceTimersByTimeAsync(2500);
+  await expect(closing).resolves.toBe(false);
+  answer.resolve(true);
+  expect(await send({ kind: 'status', run: start.run }, tab(1))).toMatchObject({
+    pending: 0,
+    confirmed: 0,
+    missed: 1,
+    outcomes: { likes: 0 },
+  });
+  expect(tabs.remove).not.toHaveBeenCalled();
 });

@@ -1,3 +1,4 @@
+import * as fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
 import { historyView, panelView } from '@/panel/view-model';
 import type { Command } from '@/protocol';
@@ -82,6 +83,27 @@ async function setup(target = '') {
     reload: () => env.send(connect, { ...owner, documentId: 'reload' }),
   };
 }
+
+test('暂停保存和停止回执乱序返回，旧回执不会覆盖已停止的任务', async () => {
+  await fc.assert(
+    fc.asyncProperty(fc.scheduler(), async scheduler => {
+      const { env, owner, runner, task, reload } = await setup();
+      // 保持后台写入顺序，只打乱到达内容脚本的回执。
+      vi.stubGlobal('chrome', {
+        runtime: { sendMessage: (msg: Command) => scheduler.schedule(env.send(msg, owner), msg.kind) },
+      });
+      runner.control('running');
+      expect(task.saving).toBeTruthy();
+      runner.stop('任务已停止。');
+      await scheduler.waitIdle();
+      expect(runner.state()).toMatchObject({ task: null, ending: false, notice: '任务已停止。' });
+      expect((await reload()).saved).toBeUndefined();
+      expect((await env.db.history.toArray()).map(entry => entry.row.status)).toEqual(['已暂停', '已停止']);
+      expect(env.tabs.create).toHaveBeenCalledOnce();
+    }),
+    { numRuns: 12, seed: 20261223 }
+  );
+});
 
 test('停止消息丢失后立即刷新，原任务只归档一次，不再恢复', async () => {
   const { env, events, runner, reload, task, view } = await setup();

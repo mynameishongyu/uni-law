@@ -76,3 +76,17 @@ test('开页超时有别于明确拒绝', async () => {
   await vi.advanceTimersByTimeAsync(8000);
   expect(await result).toBeNull();
 });
+
+test('扩展失效时立即结束消息等待并阻止新的派发', async () => {
+  const { app, events } = content();
+  const send = vi.fn(() => new Promise(() => {}));
+  vi.spyOn(chrome.runtime, 'sendMessage').mockImplementation(send);
+  const article = { run: '1', url: appBase, title: '测试' };
+  const opening = app.runtime.request('open', article);
+  const history = app.runtime.request('history');
+  events.dispose!();
+  await expect(opening).resolves.toBeNull();
+  await expect(history).resolves.toBe(false);
+  await expect(app.runtime.request('open', article)).resolves.toBeNull();
+  expect(send).toHaveBeenCalledTimes(2);
+});

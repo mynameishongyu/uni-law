@@ -11,6 +11,12 @@ const summary = (score: string) => `2026年1月10日 至 2026年1月10日 全部
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // jsdom 的 AbortSignal.timeout 使用原生时钟，让积分超时和轮询共享测试时钟。
+  vi.spyOn(AbortSignal, 'timeout').mockImplementation(ms => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(new DOMException('Timed out', 'TimeoutError')), ms);
+    return controller.signal;
+  });
   vi.setSystemTime(new Date(`${day}T12:00:00+08:00`));
   window.history.replaceState(null, '', platform.POINTS);
   document.body.innerHTML = `
@@ -28,9 +34,9 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-function pointsPage() {
+function pointsPage(signal?: AbortSignal) {
   return createPoints({
-    ...createRuntime(),
+    ...createRuntime(signal),
     shown: (selector: string) => Array.from(document.querySelectorAll<HTMLElement>(selector)),
   });
 }
@@ -109,6 +115,42 @@ test('积分查询期间切换账号，放弃本次结果', async () => {
   document.querySelector('.warning')!.textContent = summary('2,000');
   await vi.advanceTimersByTimeAsync(200);
   expect(await result).toEqual({ error: expect.stringContaining('账号或日期已变化') });
+});
+
+test('离开积分页时立即释放观察器，回来后仍需新的刷新证据', async () => {
+  const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+  const points = pointsPage();
+  const first = points.queryScore(options);
+  document.querySelector('.warning')!.textContent = summary('1,000');
+  await vi.advanceTimersByTimeAsync(600);
+  points.cancel();
+  await expect(first).resolves.toEqual({ error: expect.stringContaining('取消') });
+  expect(disconnect).toHaveBeenCalledTimes(1);
+  const next = points.queryScore(options);
+  await vi.advanceTimersByTimeAsync(12_000);
+  await expect(next).resolves.toEqual({ error: expect.stringContaining('未确认积分页已更新') });
+});
+
+test('扩展失效后取消正在等待的积分查询，并拒绝再次点击', async () => {
+  const controller = new AbortController();
+  const points = pointsPage(controller.signal);
+  const click = vi.spyOn(document.querySelector('button')!, 'click');
+  const result = points.queryScore(options);
+  controller.abort();
+  await expect(result).resolves.toEqual({ error: expect.stringContaining('取消') });
+  await expect(points.queryScore(options)).resolves.toHaveProperty('error');
+  expect(click).toHaveBeenCalledTimes(1);
+});
+
+test('账号校验尚未返回时离开并重进积分页，旧查询不点击按钮', async () => {
+  vi.stubGlobal('crypto', webcrypto);
+  const points = pointsPage();
+  const scope = `account:${await platform.fingerprint('sample')}`;
+  const click = vi.spyOn(document.querySelector('button')!, 'click');
+  const result = points.queryScore({ ...options, scope });
+  points.cancel();
+  await expect(result).resolves.toHaveProperty('error');
+  expect(click).not.toHaveBeenCalled();
 });
 
 test('账号校验期间并发查询只点击一次，结束后可再次查询', async () => {

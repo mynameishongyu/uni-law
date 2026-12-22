@@ -66,7 +66,9 @@ export function content(
       sendMessage: async () => false,
     },
   });
+  const controller = new AbortController();
   const ctx = {
+    signal: controller.signal,
     isInvalid: false,
     addEventListener: (_target: EventTarget, name: string, fn: Listener) => {
       events[name] = fn;
@@ -74,6 +76,7 @@ export function content(
     onInvalidated: (fn: () => void) => {
       events.dispose = () => {
         ctx.isInvalid = true;
+        controller.abort();
         fn();
       };
     },
@@ -82,7 +85,7 @@ export function content(
     },
     setTimeout,
   };
-  const services = createPageServices();
+  const services = createPageServices(ctx.signal);
   const app = {
     ...services,
     platform,

@@ -1,5 +1,6 @@
+import pTimeout from 'p-timeout';
 import type { Reply, RequestBackground, ToBackground } from '@/protocol';
-export function createRuntime() {
+export function createRuntime(signal?: AbortSignal) {
   const text = (e: Element | null | undefined) =>
     // biome-ignore lint/performance/useDomNodeTextContent: 必须忽略隐藏的文章文本，避免误判已读和按钮状态。
     ((e as HTMLElement | null)?.innerText ?? e?.textContent ?? '').trim();
@@ -44,24 +45,21 @@ export function createRuntime() {
   ): Promise<Reply<K>> => {
     const data = args[0];
     const lost = (kind === 'open' ? null : false) as Reply<K>;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    // 内容脚本失效时仍需尽力保存进度并交还详情页。
+    if (signal?.aborted && kind !== 'checkpoint' && kind !== 'release') return lost;
     try {
-      return await Promise.race([
-        chrome.runtime
-          .sendMessage({ kind, ...data, pageHash: location.hash })
-          .then((value: Reply<K> | undefined) => value ?? lost),
-        new Promise<Reply<K>>(resolve => {
-          timer = setTimeout(() => resolve(lost), kind === 'score' ? 17500 : 8000);
-        }),
-      ]);
+      const message = chrome.runtime.sendMessage({ kind, ...data, pageHash: location.hash });
+      const value: Reply<K> | undefined = await pTimeout(message, {
+        milliseconds: kind === 'score' ? 17_500 : 8_000,
+        signal,
+      });
+      return value ?? lost;
     } catch {
       return lost;
-    } finally {
-      clearTimeout(timer);
     }
   };
 
-  return { text, visible, shown, disabled, typing, spinning, compact, request, account };
+  return { text, visible, shown, disabled, typing, spinning, compact, request, account, signal };
 }
 
 export type Runtime = ReturnType<typeof createRuntime>;

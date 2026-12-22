@@ -1,8 +1,7 @@
 import * as v from 'valibot';
+import { count, rangeSchema, word } from './fields';
 
-const count = v.pipe(v.number(), v.safeInteger(), v.minValue(0));
 const page = v.pipe(v.string(), v.regex(/^[1-9]\d*$/));
-const word = v.pipe(v.string(), v.nonEmpty());
 const outcomes = v.object({
   reads: count,
   likes: count,
@@ -24,7 +23,7 @@ const goal = v.object({
   date: word,
   base: v.nullable(count),
   total: v.nullable(count),
-  range: v.optional(v.object({ start: word, end: word })),
+  range: v.optional(rangeSchema),
 });
 
 const snapshot = v.object({

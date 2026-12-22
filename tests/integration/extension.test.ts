@@ -130,3 +130,38 @@ test('标签被接管后停止自动关闭，同一记录只结算一次', async
   expect(result.records).toEqual([{ title, url }]);
   expect((await session.get('child:2'))['child:2']).toBeUndefined();
 });
+
+test('页面拒绝不完整或格式错误的消息，不能触发积分查询或关闭确认', () => {
+  const { app, events } = content();
+  const query = vi.spyOn(app.points, 'queryScore');
+  const close = vi.spyOn(app.detail, 'confirmClose');
+  const reply = vi.fn();
+  for (const msg of [
+    null,
+    { kind: 'authorize', run: 'task', score: 1 },
+    { kind: 'points-presence', register: 'true' },
+    { kind: 'confirm-close', url: 1 },
+    { kind: 'query-points', scope: 'other' },
+    { kind: 'query-points', scope: 'tab:1', range: { start: '2026-01-01' } },
+  ]) {
+    events.message!(msg, {}, reply);
+  }
+  expect(query).not.toHaveBeenCalled();
+  expect(close).not.toHaveBeenCalled();
+  expect(reply).not.toHaveBeenCalled();
+  events.message!({ kind: 'list-presence' }, {}, reply);
+  expect(reply).toHaveBeenCalledWith(false);
+});
+
+test('积分页路由切换和 pagehide 时取消未完成的查询', () => {
+  const { app, events, url } = content('#/work/points');
+  const cancel = vi.spyOn(app.points, 'cancel');
+  url.hash = '#/home';
+  events.hashchange!();
+  expect(cancel).toHaveBeenCalledOnce();
+  url.hash = app.platform.POINTS;
+  events.hashchange!();
+  cancel.mockClear();
+  events.pagehide!();
+  expect(cancel).toHaveBeenCalledOnce();
+});

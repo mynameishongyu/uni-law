@@ -46,7 +46,8 @@ export function columnAction(
     (!source.column || page.column) &&
     page.breadcrumb &&
     (move.loaded || page.empty || page.signature !== source.signature || move.previous !== page.firstRow);
-  if (!arrived && now - move.at > 22000) return { kind: 'timeout' } as const;
+  const expired = now - move.at >= 22_000;
+  if (!arrived && expired) return { kind: 'timeout' } as const;
   if (!page.loaded) return { kind: 'loading' } as const;
   if (!selected) {
     if (!page.selected) return { kind: 'expand' } as const;
@@ -57,7 +58,11 @@ export function columnAction(
     return { kind: 'jump' } as const;
   if (!arrived) return { kind: 'wait' } as const;
   const stamp = JSON.stringify([page.url, page.column, page.signature, page.empty]);
-  if (!move.stable || move.stamp !== stamp) return { kind: 'observe', stamp } as const;
+  if (!move.stable || move.stamp !== stamp) {
+    // 后台计时器可能很晚才第一次执行。允许首次观察，后续变化不能无限延长等待。
+    if (expired && move.stamp !== undefined) return { kind: 'timeout' } as const;
+    return { kind: 'observe', stamp } as const;
+  }
   return { kind: now - move.stable < 1000 ? 'settling' : 'arrived' } as const;
 }
 

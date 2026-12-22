@@ -1,3 +1,4 @@
+import { safeParse } from 'valibot';
 import type { ContentScriptContext } from 'wxt/utils/content-script-context';
 import { createDetail } from '@/content/pages/detail';
 import { createList, type Snapshot } from '@/content/pages/list';
@@ -5,8 +6,9 @@ import { createPoints } from '@/content/pages/points';
 import type { createPanel as mountPanel } from '@/panel/mount';
 import type { Connection, Settings } from '@/panel/view-model';
 import { platform } from '@/platform';
-import type { HistoryRequest, PageMessage } from '@/protocol';
+import type { HistoryRequest } from '@/protocol';
 import type { Mode } from '@/task/state';
+import { pageMessageSchema } from '@/types/page-messages';
 import { createRecovery } from './recovery';
 import { createRunner } from './runner';
 import { createRuntime } from './runtime';
@@ -14,11 +16,11 @@ import { createRuntime } from './runtime';
 type Link = Connection & { account: string };
 export type Context = Pick<
   ContentScriptContext,
-  'onInvalidated' | 'addEventListener' | 'setTimeout' | 'setInterval' | 'isInvalid'
+  'onInvalidated' | 'addEventListener' | 'setTimeout' | 'setInterval' | 'isInvalid' | 'signal'
 >;
 
-export function createPageServices() {
-  const runtime = createRuntime();
+export function createPageServices(signal?: AbortSignal) {
+  const runtime = createRuntime(signal);
   const list = createList(runtime);
   return {
     runtime,
@@ -29,7 +31,11 @@ export function createPageServices() {
   };
 }
 
-export function startContent(ctx: Context, createPanel: typeof mountPanel, services = createPageServices()) {
+export function startContent(
+  ctx: Context,
+  createPanel: typeof mountPanel,
+  services = createPageServices(ctx.signal)
+) {
   const { runtime, list, detail, points } = services;
   const { LIST, DETAIL, POINTS } = platform;
   const { request } = runtime;
@@ -38,11 +44,10 @@ export function startContent(ctx: Context, createPanel: typeof mountPanel, servi
     ui: ReturnType<typeof mountPanel> | null = null,
     connection: Link | null = null;
 
-  const onMessage = (
-    msg: PageMessage,
-    _sender: chrome.runtime.MessageSender,
-    reply: (data: unknown) => void
-  ) => {
+  const onMessage = (raw: unknown, _sender: chrome.runtime.MessageSender, reply: (data: unknown) => void) => {
+    const parsed = safeParse(pageMessageSchema, raw);
+    if (!parsed.success) return false;
+    const msg = parsed.output;
     if (msg.kind === 'list-presence') reply(platform.isList(new URL(location.href)));
     if (msg.kind === 'points-presence') {
       const present = platform.inApp(new URL(location.href)) && points.onPoints();
@@ -71,6 +76,7 @@ export function startContent(ctx: Context, createPanel: typeof mountPanel, servi
   });
 
   function leave(message: string, suspending = false) {
+    points.cancel();
     if (!suspending && route.split('?')[0] === POINTS) void request('points-leave');
     if (suspending) runner.suspend();
     else runner.reset(message);

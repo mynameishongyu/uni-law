@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { panelView } from '@/panel/view-model';
 import { content, stubRequest } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
@@ -111,6 +111,31 @@ test('切栏完成后即使延迟一分钟也先核验稳定的目标正文', ()
   expect(t.position.kind).toBe('ready');
   expect(t.cursor).toBe(0);
   expect(t.visited.size).toBe(2);
+});
+
+test('切换到目标栏目后正文持续变化，达到等待上限时暂停并保留原页', () => {
+  const { nav, s, t, reasons } = navigation();
+  t.position = { kind: 'switch', target: { key: 'B', section: '法律', label: '动态' }, at: 0 };
+  const target = { ...s, selected: 'B', column: '法律', page: '1' };
+  for (let i = 1; i <= 22; ++i) {
+    nav.waitColumn(t, { ...target, signature: `B-${i}` }, i * 1000);
+  }
+  expect(reasons).toEqual([expect.stringContaining('未确认「动态」')]);
+  expect(t.position).toMatchObject({ kind: 'switch', timedOut: true });
+  expect(t.page).toBe('35');
+});
+
+test('恢复进度时正文持续变化，不能无限重置等待时间', async () => {
+  const { app, t, s, nav } = navigation();
+  const now = vi.spyOn(Date, 'now');
+  const pause = vi.fn();
+  t.position = { kind: 'locate', since: 0 };
+  for (let i = 1; i <= 20; ++i) {
+    now.mockReturnValue(i * 1000);
+    await app.recovery.locate(t, { ...s, signature: `A-${i}` }, nav, () => true, pause);
+  }
+  expect(pause).toHaveBeenCalledExactlyOnceWith(t, expect.stringContaining('第 35 页'));
+  expect(t.position.kind).toBe('locate');
 });
 
 test.each(['delta', 'total'] as const)('填写目标后查分失败会暂停，不打开文章 · %s', async kind => {
