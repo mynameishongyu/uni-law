@@ -14,8 +14,8 @@ export function startWorker(api: typeof chrome, storage = createStorage(api.stor
   const progress = createProgress(storage, session);
   const listCommand = createListCommand(api, storage, session, progress);
   const detailCommand = createDetailCommand(api, storage, session);
-  const { scoreSource, readScore } = createScoreTabs(api, storage, session);
-  const { store, jobKey, pointsKey, get } = storage;
+  const { scoreSource, readScore, verifySource } = createScoreTabs(api, storage, session);
+  const { jobKey, get } = storage;
   const { ordered, afterWrites, settle } = session;
 
   const takeover = (id: number) => ordered(() => settle(id, 'missed'));
@@ -25,12 +25,12 @@ export function startWorker(api: typeof chrome, storage = createStorage(api.stor
   api.tabs.onDetached.addListener(id => {
     void takeover(id);
   });
-  api.tabs.onUpdated.addListener((id, change) => {
+  api.tabs.onUpdated.addListener((id, change, tab) => {
     if (change.pinned || change.audible) void takeover(id);
     if (change.discarded) void ordered(() => progress.interrupted(id));
+    if (change.status === 'complete' && !tab?.discarded) void ordered(() => verifySource(id));
     if (change.status === 'loading')
       void ordered(async () => {
-        await store.remove(pointsKey(id));
         const job = await get(jobKey(id));
         if (job && !job.navigating) await storage.put(jobKey(id), { ...job, navigating: true });
       });

@@ -308,8 +308,41 @@ test('不限分时在当前窗口后台打开积分页一次，等待期间不�
     windowId: sender.tab.windowId,
     url: base + env.app.platform.POINTS,
   });
-  expect(await env.send({ ...score, allowOpen: false, opening: 21 }, sender)).toEqual({ waiting: true });
+  env.tabs.get.mockResolvedValue({ windowId: sender.tab.windowId, status: 'loading' });
+  expect(await env.send({ ...score, allowOpen: false, opening: 21 }, sender)).toEqual({
+    waiting: true,
+    opening: 21,
+  });
   expect(env.tabs.create).toHaveBeenCalledTimes(1);
+});
+
+test('积分页在其他窗口或已关闭时不发送查分请求，也不重复开页', async () => {
+  const env = worker();
+  const goal = { kind: 'delta' as const, date: state.day, target: 1000, base: null, total: null };
+  await start(env, connect.account, { ...state, goal });
+  const score = request('score', { allowOpen: false, opening: 21 });
+  env.tabs.get
+    .mockResolvedValueOnce({ windowId: 3, status: 'complete' })
+    .mockRejectedValueOnce(new Error('No tab'));
+  expect((await env.send(score, sender)).error).toContain('当前窗口');
+  expect((await env.send(score, sender)).error).toContain('未找到原积分页');
+  expect(env.tabs.sendMessage.mock.calls.every(([id]) => id === sender.tab.id)).toBe(true);
+  expect(env.tabs.create).not.toHaveBeenCalled();
+});
+
+test('积分页实际离开后清除原页面记录，不把旧地址当成可用的积分页', async () => {
+  const { send, listeners, tabs, session, app } = worker();
+  const points = { ...sender, tab: { id: 31, windowId: 2 }, url: base + app.platform.POINTS };
+  await send({ kind: 'points-ready' }, points);
+  tabs.sendMessage.mockResolvedValue(false);
+  listeners.updated!(31, { status: 'complete' });
+  await send(connect, sender);
+  expect(tabs.sendMessage).toHaveBeenCalledWith(
+    31,
+    { kind: 'points-presence', register: false },
+    { documentId: points.documentId }
+  );
+  expect((await session.get('points:31'))['points:31']).toBeUndefined();
 });
 
 test('同一窗口的积分页被回收时仅重载一次，重新核验原区间', async () => {

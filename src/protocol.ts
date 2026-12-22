@@ -50,6 +50,7 @@ export interface ToBackground {
 export interface ToPage {
   authorize: [Running & { score: boolean }, Mode];
   'list-presence': [undefined, boolean];
+  'points-presence': [{ register: boolean }, boolean];
   'confirm-close': [{ url: string }, boolean];
   'query-points': [{ scope: string; range?: Range }, Score | PendingScore | Failure];
 }
