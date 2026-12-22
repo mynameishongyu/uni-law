@@ -1,5 +1,7 @@
 # uni-law 使用指南
 
+**[下载 PDF 版使用指南 ↓](uni-law-guide.pdf?raw=true)**　适合离线阅读和微信分享
+
 ## 安装扩展
 
 1. 从 [GitHub Releases](https://github.com/mynameishongyu/uni-law/releases/latest) 下载 `uni-law-版本号.zip`，解压并保留 `uni-law/` 文件夹。

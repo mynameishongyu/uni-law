@@ -18,7 +18,11 @@
   按栏目核对文章，跟踪积分目标，自动保存任务进度，中断后继续。
 </p>
 
-<h3 align="center"><a href="https://github.com/mynameishongyu/uni-law/releases/latest"><ins>下载 uni-law</ins></a> &nbsp;·&nbsp; <a href="docs/usage.md"><ins>查看使用指南 →</ins></a></h3>
+<h3 align="center">
+  <a href="https://github.com/mynameishongyu/uni-law/releases/latest"><ins>下载 uni-law</ins></a> &nbsp;·&nbsp;
+  <a href="docs/usage.md"><ins>在线使用指南</ins></a> &nbsp;·&nbsp;
+  <a href="docs/uni-law-guide.pdf?raw=true"><ins>下载 PDF ↓</ins></a>
+</h3>
 
 https://github.com/user-attachments/assets/7e26b5ef-c711-42b7-b2bb-0f43956d2727
 
