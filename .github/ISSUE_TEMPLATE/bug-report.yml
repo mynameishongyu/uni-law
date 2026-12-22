@@ -8,7 +8,6 @@ body:
       value: |
         提交前请先[搜索已有问题](https://github.com/mynameishongyu/uni-law/issues?q=is%3Aissue)。
         内容将公开展示。请从正文、截图和日志中移除账号、内部文章标题及链接、Cookie 和凭据。
-        如果涉及安全或隐私，请改用[私密报告](https://github.com/mynameishongyu/uni-law/security/advisories/new)。
   - type: input
     id: extension
     attributes:

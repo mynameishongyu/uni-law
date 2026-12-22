@@ -150,7 +150,7 @@
 
 ## 反馈与支持
 
-[报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml) · [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml) · [私密报告安全问题](SECURITY.md) · [版本记录](https://github.com/mynameishongyu/uni-law/releases)
+[报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml) · [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml) · [版本记录](https://github.com/mynameishongyu/uni-law/releases)
 
 ## 参与贡献
 
