@@ -100,7 +100,7 @@ export function createDetail(
       if (result === 'paused') d.phase = 'managed';
       else if (!result) leave();
     } catch (error) {
-      console.warn('[UniLaw]', String(error));
+      console.warn('[uni-law]', String(error));
       if (detail === d) leave();
     }
   }

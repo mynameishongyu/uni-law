@@ -1,4 +1,4 @@
-name: UniLaw CI
+name: uni-law CI
 
 on:
   pull_request:

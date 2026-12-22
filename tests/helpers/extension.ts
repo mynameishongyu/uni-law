@@ -53,7 +53,7 @@ export function content(
   vi.stubGlobal('chrome', {
     runtime: {
       id: fakeBrowser.runtime.id,
-      getManifest: () => ({ name: 'UniLaw' }),
+      getManifest: () => ({ name: 'uni-law' }),
       onMessage: {
         addListener: (fn: Listener) => {
           events.message = fn;

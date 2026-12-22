@@ -10,7 +10,7 @@ import { listSnapshot } from '../helpers/list';
 
 afterEach(cleanup);
 
-const manifest: chrome.runtime.Manifest = { name: 'UniLaw', version: '1.0.1', manifest_version: 3 };
+const manifest: chrome.runtime.Manifest = { name: 'uni-law', version: '1.0.1', manifest_version: 3 };
 const settings = { target: '', kind: 'delta', multi: false, includeRead: true } as const;
 const page = listSnapshot(['文章一', '文章二']);
 const history = {

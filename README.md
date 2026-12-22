@@ -1,5 +1,5 @@
 <h1 align="center">
-  <a href="https://github.com/mynameishongyu/uni-law"><img src="public/icons/icon-128.png" width="64" height="64" valign="middle" alt="UniLaw 猫头鹰图标"></a> UniLaw
+  <a href="https://github.com/mynameishongyu/uni-law"><img src="public/icons/icon-128.png" width="64" height="64" valign="middle" alt="uni-law 猫头鹰图标"></a> uni-law
 </h1>
 
 <p align="center">
@@ -9,21 +9,17 @@
   <a href="wxt.config.ts"><img src="https://img.shields.io/badge/Manifest-V3-27465e" alt="Manifest V3"></a>
 </p>
 
-<p align="center">
-  <sub><a href="#功能特性">功能特性</a> · <a href="#安装">安装</a> · <a href="#快速开始">快速开始</a> · <a href="#常见问题">常见问题</a> · <a href="#反馈与支持">反馈与支持</a></sub>
-</p>
-
 <h2 align="center">法治学习，进度尽在掌握。</h2>
 
 <p align="center">
-  UniLaw 是一款为智慧法治平台设计的 Chrome 扩展。<br>
+  uni-law 是一款为智慧法治平台设计的 Chrome 扩展。<br>
   按栏目核对文章，跟踪积分目标，自动保存任务进度，中断后继续。
 </p>
 
-<h3 align="center"><a href="#安装"><ins>本地安装</ins></a> &nbsp;·&nbsp; <a href="docs/usage.md"><ins>查看使用指南 →</ins></a></h3>
+<h3 align="center"><a href="https://github.com/mynameishongyu/uni-law/releases/latest"><ins>下载 uni-law</ins></a> &nbsp;·&nbsp; <a href="docs/usage.md"><ins>查看使用指南 →</ins></a></h3>
 
 <p align="center">
-  <img src="docs/assets/uni-law.png" width="960" alt="UniLaw 运行在模拟文章列表左下角，本次新增 10 分，距离目标还差 15 分">
+  <img src="docs/assets/uni-law.png" width="960" alt="uni-law 运行在模拟文章列表左下角，本次新增 10 分，距离目标还差 15 分">
   <br><sub>界面示例使用模拟数据。请仅在授权的测试账号上运行，扩展会打开文章并自动补赞。</sub>
 </p>
 
@@ -91,7 +87,7 @@
 
 ### 中断恢复
 
-刷新或标签页被回收后，回到原列表，UniLaw 会核对栏目、页码和文章再继续。手动暂停的任务会保持暂停。
+刷新或标签页被回收后，回到原列表，uni-law 会核对栏目、页码和文章再继续。手动暂停的任务会保持暂停。
 
 [了解恢复条件 →](docs/usage.md#中断后自动恢复)
 
@@ -118,14 +114,27 @@
 
 ## 安装
 
-当前重构版尚未发布。请任选一种方式准备扩展文件夹。
+### 桌面版 Chrome — macOS、Windows、Linux
 
-- **测试安装包** 解压后使用 `uni-law/` 文件夹。
-- **源码构建** 使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2，在项目根目录依次运行 `pnpm install --frozen-lockfile` 和 `pnpm build`，使用生成的 `.output/chrome-mv3/` 文件夹。
+- **[从 GitHub Releases 下载最新版](https://github.com/mynameishongyu/uni-law/releases/latest)**
+- [直接下载 v1.0.1（ZIP）](https://github.com/mynameishongyu/uni-law/releases/download/v1.0.1/uni-law-1.0.1.zip) · [所有版本](https://github.com/mynameishongyu/uni-law/releases) · [图文安装指南](docs/usage.md#安装扩展)
 
-在 Chrome 中打开 `chrome://extensions/`，开启右上角的「开发者模式」，点击「加载未打包的扩展程序」，选择准备好的文件夹。
+1. 解压下载的 ZIP 文件，保留 `uni-law/` 文件夹。
+2. 在 Chrome 中打开 `chrome://extensions/`，开启右上角的「开发者模式」。
+3. 点击「加载未打包的扩展程序」，选择 `uni-law/` 文件夹。安装后刷新已打开的智慧法治平台页面。
 
-看到「UniLaw · 法治学习助手」卡片后，刷新已打开的平台页面。[图文安装指南 →](docs/usage.md#安装扩展)
+*也可以从源码构建，体验尚未发布的改动。*
+
+使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2 运行以下命令。
+
+```sh
+git clone https://github.com/mynameishongyu/uni-law.git
+cd uni-law
+pnpm install --frozen-lockfile
+pnpm build
+```
+
+构建完成后，按第 2、3 步加载项目中的 `.output/chrome-mv3/` 文件夹。
 
 ## 快速开始
 
@@ -147,9 +156,10 @@
 
 ## 隐私与数据安全
 
-- 扩展只在清单指定的智慧法治平台页面运行。打开文章和自动补赞可能改变平台上的已读、点赞和积分记录。
-- 识别到账号后，扩展通过 Dexie 在本机的 IndexedDB 中按账号保存进度和历史。未识别账号时，进度和历史仅在当前标签页有效。
-- 清空本地历史不会撤销平台上的操作。反馈问题时请移除账号、内部文章信息、完整链接和凭据。
+- uni-law 只在智慧法治平台运行。
+- 进度和历史记录按账号保存在本机。若未识别到账号，关闭当前标签页后，这些记录就会丢失。
+- 打开文章和自动补赞可能影响平台上的已读状态、点赞和积分。清空本机历史不会撤销这些变化。
+- 反馈内容公开，请隐去账号、登录信息、内部文章内容和链接。
 
 ## 反馈与支持
 
@@ -158,12 +168,6 @@
 - [报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时，请说明操作步骤、预期结果和实际情况。使用环境选填。
 - [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml)时，请描述使用场景和期望效果。
 
-## 技术说明
-
-UniLaw 使用 WXT 和 Vite 构建扩展，面板采用 React、[shadcn/ui](https://ui.shadcn.com/) 和 [tweakcn 的 Vercel 深色主题](https://tweakcn.com/editor/theme?theme=vercel)。
-
-[架构说明](docs/architecture.md) · [测试指南](docs/testing.md)
-
 ## 开源许可
 
-UniLaw 采用 [MIT 许可证](LICENSE)。安装包保留了 [Lucide 图标](public/icons/LUCIDE-LICENSE.txt)、[React 和 React DOM](public/REACT-LICENSE.txt)、[shadcn/ui、Geist 字体及其他依赖](public/THIRD-PARTY-NOTICES.txt)的许可声明。
+uni-law 采用 [MIT 许可证](LICENSE)。安装包保留了 [Lucide 图标](public/icons/LUCIDE-LICENSE.txt)、[React 和 React DOM](public/REACT-LICENSE.txt)、[shadcn/ui、Geist 字体及其他依赖](public/THIRD-PARTY-NOTICES.txt)的许可声明。

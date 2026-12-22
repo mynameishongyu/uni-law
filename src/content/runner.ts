@@ -221,7 +221,7 @@ export function createRunner(services: Services, { render, repaint }: Render) {
     try {
       verified = (await step(t, current)) || undefined;
     } catch (error) {
-      console.warn('[UniLaw]', String(error));
+      console.warn('[uni-law]', String(error));
       if (current()) pause(t, '页面结构或扩展状态异常，请核对后继续。');
     } finally {
       t.busy = false;

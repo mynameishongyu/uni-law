@@ -19,7 +19,7 @@ test('浏览器重启后保留暂停进度，定位原页，未收到回执的�
           request.onerror = () => reject(request.error);
         });
       }
-      const db = await read(indexedDB.open('UniLaw'));
+      const db = await read(indexedDB.open('uni-law'));
       try {
         const tx = db.transaction(['progress', 'history']);
         const [tasks, history] = await Promise.all([

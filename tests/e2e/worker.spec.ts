@@ -24,11 +24,11 @@ test('只终止扩展后台，关闭在途详情唤醒后台，同一任务只�
         confirmed: job.confirmed,
         missed: job.missed,
         pending: keys.filter(k => k.startsWith('child:') && records[k] != null).length,
-        marked: Reflect.has(globalThis, 'uniLawWorkerProbe'),
+        marked: Reflect.has(globalThis, 'uni-law-worker-probe'),
       };
     });
   }
-  await original.evaluate(() => Reflect.set(globalThis, 'uniLawWorkerProbe', true));
+  await original.evaluate(() => Reflect.set(globalThis, 'uni-law-worker-probe', true));
   const before = await snapshot();
   expect(before).toMatchObject({
     run: expect.any(String),
