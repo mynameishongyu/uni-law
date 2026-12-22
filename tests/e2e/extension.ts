@@ -9,6 +9,11 @@ const root = join(import.meta.dirname, '../..');
 const output = join(root, '.output/chrome-mv3');
 const fixture = join(root, 'tests/fixtures/list.html');
 
+export async function openList(page: Page, url: string) {
+  await page.route(url, route => route.fulfill({ path: fixture, contentType: 'text/html; charset=utf-8' }));
+  await page.goto(`${url}#/publicityPage/more/index?columnTwo=offline`);
+}
+
 export function extensionWorker(page: Page) {
   return until('扩展后台已启动', () =>
     page
@@ -41,7 +46,28 @@ async function unpack(directory: string) {
   return new URL('.', manifest.content_scripts[0].matches[0]).href;
 }
 
-type Session = { page: Page; panel: Awaited<ReturnType<typeof createPanel>>; opened: Page[] };
+async function openPoints(page: Page) {
+  const points = await page.context().newPage();
+  const url = new URL('.', page.url()).href;
+  const today = new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+  const date = `${today.replace('-', '年').replace('-', '月')}日`;
+  await points.route(url, route =>
+    route.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: `<main class="work-points-content" data-current-user-id="offline-user">
+      <div class="ant-picker-range"><input value="2025-01-01"><input value="${today}"></div>
+      <form><span class="ant-select-selection-item">全部积分</span></form>
+      <button id="btn1" data-queries="0" onclick="this.dataset.queries++; const box=document.querySelector('.warning'); box.textContent=box.textContent">查询</button>
+      <div class="warning-box"><span class="warning">2025年1月1日 至 ${date} 全部积分 90 分</span></div>
+    </main>`,
+    })
+  );
+  await points.goto(`${url}#/work/points`);
+  await page.bringToFront();
+  return points;
+}
+
+type Session = { page: Page; points: Page; panel: Awaited<ReturnType<typeof createPanel>>; opened: Page[] };
 type Extension = Session & { restart: () => Promise<Session> };
 
 export const test = base.extend<{ extension: Extension }>({
@@ -73,15 +99,13 @@ export const test = base.extend<{ extension: Extension }>({
         errors.push(error.message);
         log.push(error.stack || error.message);
       });
+      await openList(page, url);
+      const points = await openPoints(page);
       context.on('page', tab => {
         opened.push(tab);
         log.push('打开后台标签页');
       });
-      await page.route(url, route =>
-        route.fulfill({ path: fixture, contentType: 'text/html; charset=utf-8' })
-      );
-      await page.goto(`${url}#/publicityPage/more/index?columnTwo=offline`);
-      return { page, panel: await createPanel(page, log), opened };
+      return { page, points, panel: await createPanel(page, log), opened };
     }
 
     try {

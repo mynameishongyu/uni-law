@@ -26,8 +26,32 @@ function detailPage(liked = false) {
     detail.tick();
     await vi.advanceTimersByTimeAsync(0);
   }
-  return { detail, request, account, click, tick, url };
+  return {
+    detail,
+    request,
+    account,
+    click,
+    tick,
+    url,
+    markLiked: () => {
+      liked = true;
+    },
+  };
 }
+
+test('只有实际补赞且按钮状态稳定后才报告新增点赞', async () => {
+  const { detail, request, tick, click, markLiked, url } = detailPage();
+  detail.enter();
+  await tick();
+  await tick(2000);
+  expect(click).toHaveBeenCalledOnce();
+  markLiked();
+  await tick();
+  expect(request.mock.calls.some(([kind]) => kind === 'close')).toBe(false);
+  await tick(2000);
+  expect(request).toHaveBeenCalledWith('close', { account: 'sample', liked: true });
+  expect(detail.confirmClose(url)).toBe(true);
+});
 
 test('详情页等待账号加载后重新认领，核对同一账号并只点击一次', async () => {
   const { detail, account, request, tick, click } = detailPage();
@@ -61,7 +85,7 @@ test('关闭请求发出后换号，最终确认会拒绝关闭', async () => {
   detail.enter();
   await tick();
   await tick(2000);
-  expect(request).toHaveBeenCalledWith('close', { account: 'sample' });
+  expect(request).toHaveBeenCalledWith('close', { account: 'sample', liked: false });
   expect(detail.confirmClose(url)).toBe(true);
   account.mockReturnValue('other');
   expect(detail.confirmClose(url)).toBe(false);

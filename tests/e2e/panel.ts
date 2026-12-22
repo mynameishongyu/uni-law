@@ -46,10 +46,15 @@ export async function createPanel(page: Page, log: string[]) {
             const box = this.getBoundingClientRect();
             const style = getComputedStyle(this);
             const thumb = this.querySelector('[data-slot="switch-thumb"]');
+            const content = this.closest('[data-slot="collapsible-content"]');
+            const dot = this.parentElement?.querySelector('.task-pulse');
             return {
               mode: root.mode, focused: root.activeElement === this, colorScheme: style.colorScheme,
+              text: this.textContent, pulse: dot && getComputedStyle(dot, '::before').animationDuration,
               x: box.x + box.width / 2, y: box.y + box.height / 2,
+              expanded: content && content.clientHeight >= content.scrollHeight,
               fontSize: style.fontSize, border: style.borderLeftWidth,
+              truncated: style.whiteSpace === 'nowrap' && style.textOverflow === 'ellipsis' && this.scrollWidth > this.clientWidth,
               thumb: thumb && thumb.getBoundingClientRect().left - box.left,
             };
           }`,
@@ -64,6 +69,12 @@ export async function createPanel(page: Page, log: string[]) {
       log.push(`操作 ${name}`);
       await focus(role, name);
       await page.keyboard.press('Space');
+    },
+    async selectGoalMode(mode: '新增' | '总分') {
+      await focus('combobox', '计分方式');
+      const key = mode.charAt(0);
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', key, text: key });
+      await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key });
     },
     async setTarget(value: string) {
       log.push(`设置目标 ${value}`);
@@ -81,6 +92,10 @@ export async function createPanel(page: Page, log: string[]) {
       await until(`面板显示「${text}」`, async () =>
         (await tree()).some(node => node.role?.value === 'StaticText' && node.name?.value.includes(text))
       );
+    },
+    async expectHistory(text: string) {
+      log.push(`检查历史弹窗 ${text}`);
+      await expect.poll(async () => (await this.measure('dialog', '历史记录')).text).toContain(text);
     },
   };
 }

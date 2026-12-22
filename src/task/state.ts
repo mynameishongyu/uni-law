@@ -4,6 +4,12 @@ import type { RunningGoal } from './goals';
 
 export type TaskOptions = { target: string; kind: Goal['kind']; multi: boolean; includeRead?: boolean };
 export type Mode = 'idle' | 'running' | 'paused' | 'done';
+export type TaskClock = Pick<ProgressSnapshot, 'elapsedMs' | 'runningSince'>;
+
+export function elapsedTime({ elapsedMs, runningSince }: TaskClock, now: number) {
+  return elapsedMs + (runningSince === undefined ? 0 : Math.max(0, now - runningSince));
+}
+
 export type TaskData = Omit<
   ProgressSnapshot,
   'goal' | 'visited' | 'restoring' | 'destination' | 'mode' | 'reason'
@@ -91,22 +97,33 @@ type Work = {
   multi: boolean;
   lastProgress: number;
   stats: { pending: number };
-  goal?: { check?: string; fresh?: boolean; checkedAt: number } | null;
+  goal?: Pick<RunningGoal, 'target' | 'base' | 'check' | 'fresh' | 'checkedAt' | 'unavailable'> | null;
 };
+
+export function remainingArticles(
+  { includeRead, size, cursor }: Pick<Work, 'includeRead' | 'size' | 'cursor'>,
+  read: readonly boolean[]
+) {
+  return includeRead ? Math.max(0, size - cursor) : read.slice(cursor, size).filter(flag => !flag).length;
+}
+
+function needsScore(goal: Work['goal'], pending: number, now: number) {
+  if (!goal || (goal.unavailable && (goal.base === null || !goal.check))) return false;
+  if (goal.check === 'resume') return true;
+  if (pending) return goal.target === null && goal.check === 'article';
+  return Boolean(goal.check) || (!goal.fresh && now - goal.checkedAt > 20000);
+}
 
 export function nextWork(t: Work, read: readonly boolean[], hidden: boolean, now: number) {
   const { pending } = t.stats;
   const { goal } = t;
+  const targeted = goal?.target != null;
   if (pending && now - t.lastProgress >= 45000) return { kind: 'timeout' } as const;
-  if (
-    goal &&
-    (goal.check === 'resume' || (!pending && (goal.check || (!goal.fresh && now - goal.checkedAt > 20000))))
-  )
-    return { kind: 'score' } as const;
+  if (needsScore(goal, pending, now)) return { kind: 'score' } as const;
   let cursor = t.cursor;
   if (!t.includeRead) while (cursor < t.size && read[cursor]) cursor++;
-  if (cursor < t.size && pending < maxPending(!!goal)) return { kind: 'dispatch', cursor } as const;
+  if (cursor < t.size && pending < maxPending(targeted)) return { kind: 'dispatch', cursor } as const;
   if (pending) return { kind: 'wait', cursor } as const;
-  if (hidden && !goal && !t.multi) return { kind: 'foreground', cursor } as const;
+  if (hidden && !targeted && !t.multi) return { kind: 'foreground', cursor } as const;
   return { kind: 'advance', cursor } as const;
 }

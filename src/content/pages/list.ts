@@ -4,7 +4,7 @@ export function createList(runtime: Runtime) {
   const header = '.publicity-more-right-cart-list-header';
 
   const read = (h: HTMLElement) =>
-    /(^|\s)已读$/.test(text(h)) || [...h.children].some(c => text(c) === '已读');
+    /(^|\s)已读$/.test(text(h)) || [...h.children].some(c => text(c) === '已读' && visible(c));
   const name = (h: HTMLElement) =>
     text(h)
       .replace(/\s*已读\s*$/, '')

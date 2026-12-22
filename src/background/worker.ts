@@ -4,7 +4,7 @@ import { createListCommand } from '@/background/commands/list';
 import { createScoreTabs } from '@/background/commands/points';
 import { platform } from '@/platform';
 import type { Command, Sender } from '@/protocol';
-import { checkpointSchema } from '@/types/archive';
+import { checkpointSchema, endingSchema } from '@/types/archive';
 import { createProgress } from './progress';
 import { createSession } from './session';
 import { createStorage } from './storage';
@@ -14,12 +14,11 @@ export function startWorker(api: typeof chrome, storage = createStorage(api.stor
   const progress = createProgress(storage, session);
   const listCommand = createListCommand(api, storage, session, progress);
   const detailCommand = createDetailCommand(api, storage, session);
-  const scoreTabs = createScoreTabs(api, storage, session);
+  const { scoreSource, readScore } = createScoreTabs(api, storage, session);
   const { store, jobKey, pointsKey, get } = storage;
   const { ordered, afterWrites, settle } = session;
-  const { scoreSource, readScore } = scoreTabs;
 
-  const takeover = (id: number) => ordered(() => settle(id, '已转为手动管理'));
+  const takeover = (id: number) => ordered(() => settle(id, 'missed'));
   api.tabs.onActivated.addListener(({ tabId }) => {
     void takeover(tabId);
   });
@@ -38,13 +37,11 @@ export function startWorker(api: typeof chrome, storage = createStorage(api.stor
   });
   api.tabs.onRemoved.addListener(id => {
     void ordered(async () => {
-      await settle(id, '已关闭，未确认结果');
-      if (await get(jobKey(id))) {
-        await progress.interrupted(id);
-        await session.stop(id);
+      try {
+        await settle(id, 'missed');
+      } finally {
+        await progress.disconnect(id);
       }
-      await progress.disconnect(id);
-      await store.remove(pointsKey(id));
     });
   });
 
@@ -87,6 +84,11 @@ export function startWorker(api: typeof chrome, storage = createStorage(api.stor
         const parsed = safeParse(checkpointSchema, msg.state);
         if (!parsed.success) return false;
         return listCommand({ ...msg, state: parsed.output }, source);
+      }
+      case 'prepare-end': {
+        const result = safeParse(endingSchema, msg);
+        if (!result.success) return false;
+        return listCommand({ kind: msg.kind, run: msg.run, ...result.output }, source);
       }
       case 'connect':
       case 'status':

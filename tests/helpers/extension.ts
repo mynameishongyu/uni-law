@@ -15,6 +15,7 @@ import type { ProgressSnapshot } from '@/types/storage';
 
 export const checkpoint: ProgressSnapshot = {
   day: '2026-01-01',
+  elapsedMs: 0,
   page: '1',
   cursor: 0,
   size: 1,
@@ -110,8 +111,13 @@ export function content(
 function memoryStorage() {
   const data = new Map<string, unknown>();
   return {
-    async get(key: string | null) {
+    async getKeys() {
+      return [...data.keys()];
+    },
+    async get(key: string | string[] | null) {
       if (key === null) return structuredClone(Object.fromEntries(data));
+      if (Array.isArray(key))
+        return structuredClone(Object.fromEntries(key.filter(k => data.has(k)).map(k => [k, data.get(k)])));
       return { [key]: structuredClone(data.get(key)) };
     },
     async set(entries: Record<string, unknown>) {

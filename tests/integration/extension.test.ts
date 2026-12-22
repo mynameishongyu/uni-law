@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import { panelView } from '@/panel/view-model';
 import { appBase as base, content, checkpoint as defaults, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
 
@@ -43,6 +44,32 @@ test('直接进入文章页或积分页不会创建列表面板', () => {
     expect(events.visibilitychange).not.toThrow();
     expect(events.pagehide).not.toThrow();
   }
+});
+
+test('计时按实际用时跨小时，暂停不计时，重新开始归零，单纯走时不改变进度快照', () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+  const { app } = content();
+  const page = listSnapshot([1, 2]);
+  app.list.snapshot = () => page;
+  const runner = app.createRunner({ render() {}, repaint() {} });
+  const clock = () => panelView(page, runner.state(), { ready: true }).display.elapsed;
+  const start = () => runner.control('idle', { target: '', kind: 'delta', multi: false });
+  start();
+  expect(clock()).toBe('00:00:00');
+  const first = app.recovery.pack(runner.state().task!);
+  now.mockReturnValue(1000 + 3599800);
+  expect(clock()).toBe('00:59:59');
+  expect(app.recovery.pack(runner.state().task!)).toEqual(first);
+  runner.control('running');
+  now.mockReturnValue(7200000);
+  expect(clock()).toBe('00:59:59');
+  runner.control('paused');
+  now.mockReturnValue(7200200);
+  expect(clock()).toBe('01:00:00');
+  runner.stop('停止');
+  expect(clock()).toBe('');
+  start();
+  expect(clock()).toBe('00:00:00');
 });
 
 test('任务暂停后保留游标，过期按钮和消息不能启动另一轮', () => {
@@ -92,13 +119,14 @@ test('标签被接管后停止自动关闭，同一记录只结算一次', async
   expect(
     await send({ ...msg, kind: 'start', state: { ...defaults, signature: 'test', visited: [] } }, sender)
   ).toBe(true);
-  expect(await send({ ...msg, kind: 'open', url, title: '文章', page: '35' }, sender)).toBe(true);
+  const title = '文章标题'.repeat(24);
+  expect(await send({ ...msg, kind: 'open', url, title }, sender)).toBe(true);
   listeners.active!({ tabId: 2 });
   listeners.removed!(2);
   const result = await send({ ...msg, kind: 'status' }, sender);
   expect(result.missed).toBe(1);
   expect(result.pending).toBe(0);
   expect(result.confirmed).toBe(0);
-  expect(result.records).toHaveLength(1);
+  expect(result.records).toEqual([{ title, url }]);
   expect((await session.get('child:2'))['child:2']).toBeUndefined();
 });

@@ -5,6 +5,7 @@ type Detail = {
   phase: 'claiming' | 'waiting' | 'managed' | 'checking' | 'closing';
   closeAccount?: string;
   locked: boolean;
+  clickedLike: boolean;
   observed: HTMLElement | null;
   stableAt: number;
   activeAt: number;
@@ -28,6 +29,7 @@ export function createDetail(
       url: location.href,
       phase: 'claiming',
       locked: false,
+      clickedLike: false,
       observed: null,
       stableAt: 0,
       activeAt: 0,
@@ -90,12 +92,13 @@ export function createDetail(
         if (d.locked || disabled(button) || text(button) !== '点赞' || Date.now() - d.stableAt < 1500) return;
         d.locked = true;
         button.click();
+        d.clickedLike = true;
         return;
       }
       if (Date.now() - d.activeAt < 1500) return;
       d.phase = 'closing';
       d.closeAccount = account;
-      const result = await request('close', { account });
+      const result = await request('close', { account, liked: d.clickedLike });
       if (detail !== d) return;
       if (result === 'paused') d.phase = 'managed';
       else if (!result) leave();

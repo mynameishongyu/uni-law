@@ -1,7 +1,7 @@
 import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline';
 import { createRoot } from 'react-dom/client';
 import styles from '@/assets/styles/panel.css?inline';
-import { HistoryDialog } from '@/panel/components/history';
+import { PanelDialog } from '@/panel/components/panel-dialog';
 import { Panel, type PanelActions } from './app';
 import {
   type Connection,
@@ -42,7 +42,12 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
       lastView = key;
       host.style.display = 'block';
       root.render(
-        <HistoryDialog key={revision} container={overlays} request={actions.historyRequest}>
+        <PanelDialog
+          key={revision}
+          container={overlays}
+          version={manifest.version}
+          request={actions.historyRequest}
+        >
           <Panel
             manifest={manifest}
             actions={actions}
@@ -50,13 +55,13 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
             connection={connection}
             initialSettings={settings}
           />
-        </HistoryDialog>
+        </PanelDialog>
       );
     },
     restore(task: PanelTask) {
       revision++;
       settings = {
-        target: task.goal ? String(task.goal.target) : '',
+        target: String(task.goal?.target ?? ''),
         kind: task.goal?.kind || 'delta',
         multi: task.multi,
         includeRead: task.includeRead,

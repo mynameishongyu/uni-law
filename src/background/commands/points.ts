@@ -19,18 +19,7 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
     await put(key, { id: sender.tab.id, document: sender.documentId });
     return true;
   }
-  async function readScore(msg: Command<'score'>, sender: Sender) {
-    const { id, windowId } = sender.tab;
-    const job = await get(jobKey(id));
-    if (
-      !isList(new URL(sender.url)) ||
-      !job?.goal ||
-      job.route !== (await platform.fingerprint(sender.url)) ||
-      job.run !== msg.run ||
-      job.document !== sender.documentId ||
-      (await gate(id, job, true)) !== 'running'
-    )
-      return false;
+  async function pointsTabs(windowId: number) {
     const sources = [];
     for (const [, record] of await entries('points:')) {
       try {
@@ -38,6 +27,29 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
         if (tab?.windowId === windowId) sources.push({ ...record, discarded: tab.discarded });
       } catch {}
     }
+    return sources;
+  }
+
+  async function readScore(msg: Command<'score'>, sender: Sender) {
+    const { id, windowId } = sender.tab;
+    const job = await get(jobKey(id));
+    if (
+      !isList(new URL(sender.url)) ||
+      (job?.scoring !== 'target' && job?.scoring !== 'track') ||
+      job.ending ||
+      job.route !== (await platform.fingerprint(sender.url)) ||
+      job.run !== msg.run ||
+      job.document !== sender.documentId ||
+      (await gate(id, job, true)) !== 'running'
+    )
+      return false;
+    if (job.scoring === 'track') {
+      const busy = (await entries('job:')).some(
+        ([, other]) => other.windowId === windowId && other.scoring === 'target'
+      );
+      if (busy) return { error: '此窗口已有分数任务。' };
+    }
+    const sources = await pointsTabs(windowId);
     const source = sources[0];
     if (!source) {
       if (msg.allowOpen) {
@@ -62,10 +74,10 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
       const result = await sendToPage(
         api,
         source.id,
-        { kind: 'query-points', mode: msg.mode, range: msg.range, scope: job.scope },
+        { kind: 'query-points', range: msg.range, scope: job.scope },
         { documentId: source.document }
       );
-      if ('waiting' in result) return { waiting: true };
+      if ('waiting' in result) return { waiting: true, reason: result.reason };
       if ('error' in result) return { error: result.error };
       if (result) return { date: result.date, total: result.total, range: result.range, tabId: source.id };
     } catch {}

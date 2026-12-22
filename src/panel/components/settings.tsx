@@ -89,7 +89,7 @@ export function TaskSettings({ settings, update, visible, configuring, view, cle
         </div>
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor="multi" id="multi-label">
-            到达末页后自动切换到下一栏目
+            自动切换栏目
           </Label>
           <Switch
             id="multi"
@@ -100,13 +100,12 @@ export function TaskSettings({ settings, update, visible, configuring, view, cle
         </div>
         <div className="flex items-center justify-between gap-2">
           <Label htmlFor="include-read" id="include-label">
-            已读文章也核对点赞
+            已读文章补赞
           </Label>
           <Switch
             id="include-read"
             aria-labelledby="include-label"
             checked={includeRead}
-            aria-describedby="scope-note"
             onCheckedChange={value => update({ ...settings, includeRead: value })}
           />
         </div>

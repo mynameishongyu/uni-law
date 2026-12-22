@@ -1,6 +1,7 @@
 import { ChevronDown } from 'lucide-react';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Progress } from '@/components/ui/progress';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type { PanelView } from '@/panel/view-model';
 import { cn } from '@/utils/cn';
 
@@ -48,7 +49,7 @@ export function ProgressHeader({ display }: { display: PanelView['display'] }) {
         <Progress
           value={Math.min(total, Math.max(0, done))}
           max={total}
-          aria-label={caption || '本页已读'}
+          aria-label={display.progressLabel}
           style={
             segments
               ? {
@@ -72,41 +73,44 @@ export function ProgressHeader({ display }: { display: PanelView['display'] }) {
 export function TaskSummary({ view }: { view: PanelView }) {
   const {
     context,
-    stats,
-    hasIssues,
+    outcomes,
+    issueCount,
+    issues,
+    issuesTruncated,
     display: { hint, tone },
   } = view;
   return (
     <>
       {context && (
         <div className="flex justify-between gap-2 text-xs" aria-hidden="true">
-          <strong className="truncate" title={context.title}>
+          <strong className="truncate" title={context.text}>
             {context.text}
           </strong>
           <span className="shrink-0 text-muted-foreground">{context.detail}</span>
         </div>
       )}
-      {stats && (
-        <div className="grid grid-cols-4 divide-x rounded-lg bg-muted py-3 text-center" aria-hidden="true">
+      {outcomes && (
+        <dl className="grid grid-cols-3 divide-x rounded-lg bg-muted py-3 text-center" aria-label="本次成果">
           {[
-            [stats.leftLabel, stats.left],
-            ['后台处理', stats.pending],
-            ['已确认', stats.confirmed],
-            ['未确认', stats.missed],
-          ].map(([label, value]) => (
-            <div key={label} className="text-xs text-muted-foreground">
-              <b
+            { label: '新增阅读', value: outcomes.reads },
+            { label: '新增点赞', value: outcomes.likes },
+            { label: '新增积分', value: outcomes.points },
+          ].map(({ label, value }) => (
+            <div key={label} className="flex min-w-0 flex-col-reverse gap-1 px-1">
+              <dt className="text-xs text-muted-foreground">{label}</dt>
+              <dd
+                title={value}
                 className={cn(
-                  'mb-1 block text-lg leading-none font-semibold text-foreground',
-                  label === '未确认' && hasIssues && 'font-bold text-foreground'
+                  'truncate font-semibold tabular-nums',
+                  value.length > 8 ? 'text-sm' : 'text-lg',
+                  'leading-none'
                 )}
               >
                 {value}
-              </b>
-              {label}
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
       )}
       {hint && (
         <div
@@ -118,14 +122,55 @@ export function TaskSummary({ view }: { view: PanelView }) {
           {hint}
         </div>
       )}
-      {hasIssues && (
-        <Collapsible className="rounded-md bg-muted px-3 text-[13px]">
-          <CollapsibleTrigger className="group flex w-full items-center justify-between py-2 font-medium">
-            查看未确认记录
-            <ChevronDown className="size-4 group-aria-expanded:rotate-180" />
+      {issueCount > 0 && !issues.length && (
+        <p className="text-xs text-muted-foreground">
+          {issueCount} 篇未确认，未保留文章链接，请回原列表核对。
+        </p>
+      )}
+      {issues.length > 0 && (
+        <Collapsible className="group rounded-md bg-muted px-3 text-[13px]">
+          <CollapsibleTrigger className="flex w-full items-center justify-between py-2 font-medium">
+            查看未确认记录（{issueCount}）
+            <ChevronDown
+              className={cn(
+                'size-4 transition-transform duration-250 ease-out',
+                // Base UI 测量高度前就会更新 aria-expanded，跟随内容的过渡状态可让箭头同步旋转。
+                'group-has-[[data-slot=collapsible-content]:not([data-starting-style],[data-ending-style])]:rotate-180'
+              )}
+            />
           </CollapsibleTrigger>
-          <CollapsibleContent className="pb-3 whitespace-pre-line text-muted-foreground">
-            {view.issues}
+          <CollapsibleContent
+            className={cn(
+              'h-(--collapsible-panel-height) overflow-hidden transition-[height] duration-250 ease-out',
+              'data-starting-style:h-0 data-ending-style:h-0'
+            )}
+          >
+            {issuesTruncated && (
+              <p className="text-xs text-muted-foreground">仅显示最近 {issues.length} 条</p>
+            )}
+            <ul className="divide-y pb-2">
+              {issues.map(({ title, url }) => (
+                <li key={url}>
+                  <Tooltip>
+                    <TooltipTrigger
+                      render={
+                        <a
+                          href={url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="block truncate rounded-sm py-1.5 text-foreground/80 underline-offset-4 hover:text-foreground hover:underline focus-visible:underline"
+                        >
+                          {title}
+                        </a>
+                      }
+                    />
+                    <TooltipContent role="tooltip" className="max-w-[min(320px,90vw)]">
+                      {title}
+                    </TooltipContent>
+                  </Tooltip>
+                </li>
+              ))}
+            </ul>
           </CollapsibleContent>
         </Collapsible>
       )}
