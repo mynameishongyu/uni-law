@@ -10,7 +10,7 @@ test('深色面板隔离网页样式，悬浮提示和弹窗保留在封闭容�
     button, input, [role="dialog"] { display: none !important; }
   `,
   });
-  const region = await panel.measure('region', 'uni-law · 法治学习助手');
+  const region = await panel.measure('region', 'uni-law | 法治学习助手');
   expect(region.mode).toBe('closed');
   expect(region.colorScheme).toBe('dark');
   expect(region.fontSize).toBe('14px');
