@@ -1,33 +1,17 @@
 name: 建议功能
-description: 为 UniLaw 提出新功能或改进建议。
+description: 提出新功能或改进建议。
 title: "[建议] "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
       value: |
-        提交前请先[搜索已有建议](https://github.com/mynameishongyu/uni-law/issues?q=is%3Aissue)。
-        内容将公开展示。请使用模拟数据，移除账号、内部文章标题及链接、Cookie 和凭据。
-  - type: textarea
-    id: problem
-    attributes:
-      label: 使用场景
-      description: 你想完成什么？现在遇到了哪些困难？
-      placeholder: 每周都要用相同的筛选条件检查文章，每次都要重新设置。
-    validations:
-      required: true
+        [搜索已有反馈](https://github.com/mynameishongyu/uni-law/issues?q=is%3Aissue) · 内容公开，请隐去账号、内部文章标题和链接、Cookie 及其他凭据。
   - type: textarea
     id: solution
     attributes:
-      label: 期望的功能
-      description: 描述希望增加或改进的操作，以及预期结果。
-      placeholder: 希望能保存常用筛选条件，在启动前确认或修改。
+      label: 希望改进什么？
+      description: 说说使用场景和你希望达到的效果。
+      placeholder: 每次启动任务都要重新设置筛选条件，希望能记住上次的选择。
     validations:
       required: true
-  - type: textarea
-    id: context
-    attributes:
-      label: 补充信息
-      description: 可提供尝试过的替代方案、使用示例或脱敏后的截图。
-    validations:
-      required: false

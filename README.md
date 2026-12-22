@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <sub><a href="#功能特性">功能特性</a> · <a href="#安装">安装</a> · <a href="#快速开始">快速开始</a> · <a href="docs/faq.md">常见问题</a> · <a href="CONTRIBUTING.md">参与贡献</a></sub>
+  <sub><a href="#功能特性">功能特性</a> · <a href="#安装">安装</a> · <a href="#快速开始">快速开始</a> · <a href="#常见问题">常见问题</a> · <a href="#反馈与支持">反馈与支持</a></sub>
 </p>
 
 <h2 align="center">法治学习，进度尽在掌握。</h2>
@@ -118,9 +118,12 @@
 
 ## 安装
 
-1. UniLaw 尚未正式发布。按[开发指南](docs/development.md#本地开发)安装依赖并运行 `pnpm build`，或解压已有的测试安装包。
-2. 在 Chrome 地址栏输入 `chrome://extensions/`，打开右上角的「开发者模式」。
-3. 点击「加载未打包的扩展程序」，选择构建生成的 `.output/chrome-mv3/`，或解压得到的 `uni-law/` 文件夹。
+当前重构版尚未发布。请任选一种方式准备扩展文件夹。
+
+- **测试安装包** 解压后使用 `uni-law/` 文件夹。
+- **源码构建** 使用 Node.js 24（24.2 及以上）和 pnpm 10.5.2，在项目根目录依次运行 `pnpm install --frozen-lockfile` 和 `pnpm build`，使用生成的 `.output/chrome-mv3/` 文件夹。
+
+在 Chrome 中打开 `chrome://extensions/`，开启右上角的「开发者模式」，点击「加载未打包的扩展程序」，选择准备好的文件夹。
 
 看到「UniLaw · 法治学习助手」卡片后，刷新已打开的平台页面。[图文安装指南 →](docs/usage.md#安装扩展)
 
@@ -134,11 +137,13 @@
 
 ## 常见问题
 
-- [为什么安装后没有面板？](docs/faq.md#为什么安装后没有面板)
-- [为什么目标设了 25 分，最后增加了 30 分？](docs/faq.md#为什么目标设了-25-分最后增加了-30-分)
-- [刷新或重启后会从哪里继续？](docs/faq.md#刷新或重启后会从哪里继续)
-
-[查看全部常见问题 →](docs/faq.md)
+- **安装后找不到面板？** 确认扩展已启用，登录平台后刷新文章列表。面板只在列表页左下角显示。
+- **怎样只检查当前栏目？** 将目标分数留空，关闭「到达末页后自动切换到下一栏目」。
+- **目标新增 25 分，为什么实际新增了 30 分？** 积分按篇结算。如果每篇 10 分，第 3 篇结算后才会达标。
+- **为什么一直提示核对积分？** 在列表所在窗口只保留一个「我的积分」标签页，按[计分方式](docs/usage.md#设置积分目标)选好日期，选择「全部积分」后重新查询。
+- **刷新或重启后能继续吗？** 刷新后回到原标签页即可。若已识别账号，当天重启浏览器后用同一账号打开原列表可[恢复进度](docs/usage.md#中断后自动恢复)。手动暂停后需点击「继续任务」。
+- **有未确认记录怎么办？** 展开「查看未确认记录」，手动核对对应文章。恢复任务时不会重复打开这些文章。
+- **清空历史会停止任务吗？** 不会。清空后历史无法恢复，但任务进度会保留。要结束任务，请点击「停止任务」。
 
 ## 隐私与数据安全
 
@@ -148,13 +153,16 @@
 
 ## 反馈与支持
 
-[报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml) · [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml)
+目前仅通过 GitHub Issues 收集反馈，暂不接受外部 PR。
 
-## 参与贡献
+- [报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时，请说明操作步骤、预期结果和实际情况。使用环境选填。
+- [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml)时，请描述使用场景和期望效果。
 
-UniLaw 使用 WXT 和 Vite 构建扩展。页面内的面板使用 React、[shadcn/ui](https://ui.shadcn.com/) 和 [tweakcn 的 Vercel 深色主题](https://tweakcn.com/editor/theme?theme=vercel)。从源码开发时，按[开发指南](docs/development.md#本地开发)运行 `pnpm dev`，在 Chrome 中加载 `.output/chrome-mv3-dev/`。
+## 技术说明
 
-[架构说明](docs/architecture.md)介绍任务如何恢复，[测试指南](docs/testing.md)介绍如何本地复现 PR 检查。提交前请阅读[贡献指南](CONTRIBUTING.md)。
+UniLaw 使用 WXT 和 Vite 构建扩展，面板采用 React、[shadcn/ui](https://ui.shadcn.com/) 和 [tweakcn 的 Vercel 深色主题](https://tweakcn.com/editor/theme?theme=vercel)。
+
+[架构说明](docs/architecture.md) · [测试指南](docs/testing.md)
 
 ## 开源许可
 
