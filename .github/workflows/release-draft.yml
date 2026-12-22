@@ -13,14 +13,19 @@ permissions:
 
 jobs:
   validate:
-    name: 核对分支和版本
+    name: 核对版本并查找已验证的安装包
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run_id: ${{ steps.source.outputs.run_id }}
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      VERSION: ${{ inputs.release_version }}
     steps:
       - name: 核对本次提交的扩展版本
-        env:
-          GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ inputs.release_version }}
         shell: bash
         run: |
           expected=$(gh api "repos/$GITHUB_REPOSITORY/contents/package.json?ref=$GITHUB_SHA" --jq '.content | @base64d | fromjson | .version')
@@ -29,31 +34,64 @@ jobs:
             exit 1
           fi
 
+      - name: 查找同一提交的 main 构建
+        id: source
+        shell: bash
+        run: |
+          api="repos/$GITHUB_REPOSITORY/actions"
+          run=$(gh api "$api/workflows/checks.yml/runs?branch=main&event=push&head_sha=$GITHUB_SHA&per_page=1" \
+            --jq '.workflow_runs[0].id // empty')
+          if [[ -z "$run" ]]; then
+            echo "未找到本次提交的 main 构建，将运行完整 CI。"
+            exit 0
+          fi
+          while true; do
+            result=$(gh api "$api/runs/$run" | jq -r --arg sha "$GITHUB_SHA" '
+              select(.head_sha == $sha and .event == "push" and .head_branch == "main"
+                     and .path == ".github/workflows/checks.yml") | .conclusion // "pending"')
+            [[ "$result" == pending ]] || break
+            echo "等待 main 构建 $run 完成。"
+            sleep 10
+          done
+          if [[ "$result" != success ]]; then
+            echo "main 构建未成功，将重新运行完整 CI。"
+            exit 0
+          fi
+          file="uni-law-$VERSION.zip"
+          artifact=$(gh api "$api/runs/$run/artifacts?name=$file" \
+            --jq '.artifacts[] | select(.expired == false and .digest != null) | .name')
+          if [[ "$artifact" == "$file" ]]; then
+            echo "run_id=$run" >> "$GITHUB_OUTPUT"
+            echo "复用 main 构建 [$run]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run) 的 ${file}。" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "安装包缺失或过期，将重新运行完整 CI。"
+          fi
+
   checks:
-    uses: ./.github/workflows/checks.yml
     needs: validate
+    if: needs.validate.outputs.run_id == ''
+    uses: ./.github/workflows/checks.yml
 
   draft:
-    name: 创建草稿并上传安装包和 PDF 使用指南
-    needs: checks
+    name: 创建草稿并上传安装包
+    needs: [validate, checks]
+    if: >-
+      ${{ !cancelled() && needs.validate.result == 'success' &&
+          (needs.checks.result == 'success' ||
+           (needs.checks.result == 'skipped' && needs.validate.outputs.run_id != '')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       contents: write
+      actions: read
     concurrency: uni-law-release-draft
-    env:
-      GUIDE_PATH: docs/uni-law-guide.pdf
     steps:
-      - name: 检出本次提交的 PDF 使用指南
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-          sparse-checkout: ${{ env.GUIDE_PATH }}
-          sparse-checkout-cone-mode: false
-      - name: 下载并校验本次构建的安装包
+      - name: 下载并校验安装包
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
         with:
           name: uni-law-${{ inputs.release_version }}.zip
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.validate.outputs.run_id || github.run_id }}
           skip-decompress: true
           digest-mismatch: error
       - name: 为当前 main 创建草稿
@@ -65,6 +103,10 @@ jobs:
           tag="v$VERSION"
           file="uni-law-$VERSION.zip"
           repo="repos/$GITHUB_REPOSITORY"
+          if ! unzip -p "$file" uni-law/manifest.json | jq -e --arg version "$VERSION" '.version == $version' >/dev/null; then
+            echo "::error::安装包内的扩展版本与发布版本不符。"
+            exit 1
+          fi
           digest=$(sha256sum "$file" | cut -d ' ' -f 1)
           head=$(gh api "$repo/branches/main" --jq .commit.sha)
           if [[ "$head" != "$GITHUB_SHA" ]]; then
@@ -77,12 +119,7 @@ jobs:
             echo "已存在 $tag 标签或 Release（含草稿），跳过创建。" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          if [[ "$(head -c 5 "$GUIDE_PATH")" != '%PDF-' ]]; then
-            echo "::error::未找到 $GUIDE_PATH 或文件头不是 PDF。"
-            exit 1
-          fi
-          url=$(gh release create "$tag" "$file" "$GUIDE_PATH" --repo "$GITHUB_REPOSITORY" \
+          url=$(gh release create "$tag" "$file" --repo "$GITHUB_REPOSITORY" \
             --draft --target "$GITHUB_SHA" \
-            --title "uni-law $VERSION" --notes "安装包 $file 的 SHA-256 为 $digest。")
+            --title "uni-law $VERSION" --notes "安装包 $file 的 SHA-256 为 ${digest}。")
           echo "[查看 uni-law $VERSION 发布草稿]($url)" >> "$GITHUB_STEP_SUMMARY"
-          echo "发布前请核对 PDF 中的版本号和安装包名称是否与 $file 一致。" >> "$GITHUB_STEP_SUMMARY"

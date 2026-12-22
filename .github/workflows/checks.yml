@@ -24,22 +24,40 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      - name: 判断是否仅修改文档
+        id: scope
+        if: github.event_name == 'pull_request' || github.event_name == 'push'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null &&
+             git diff --quiet --no-renames "$BASE_SHA" HEAD -- . ':(exclude,glob)*.md' ':(exclude)docs/'; then
+            echo "docs_only=true" >> "$GITHUB_OUTPUT"
+            echo "仅修改根目录 Markdown 或 docs/，跳过扩展测试和构建。" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: 准备 Node.js
+        if: &full_ci steps.scope.outputs.docs_only != 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
         with:
           node-version: '24'
           package-manager-cache: false
       - name: 按锁文件安装开发依赖
+        if: *full_ci
         run: |
           corepack enable pnpm
           pnpm install --frozen-lockfile --ignore-scripts
       - name: 检查格式、代码质量与任务模块依赖
+        if: *full_ci
         run: pnpm check
       - name: 严格检查扩展、脚本、测试和配置的类型
+        if: *full_ci
         run: pnpm typecheck
       - name: 使用 Vitest 运行单元、集成和组件测试
+        if: *full_ci
         run: pnpm test:coverage
       - name: 保存 V8 覆盖率报告
+        if: *full_ci
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           name: vitest-coverage
@@ -47,12 +65,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: 构建 WXT 生产包
+        if: *full_ci
         run: pnpm build
       - name: 核对 ZIP 内容、权限和脚本入口
+        if: *full_ci
         run: pnpm test:package
       - name: 安装 Chromium
+        if: *full_ci
         run: pnpm exec playwright install --with-deps --no-shell chromium
       - name: 使用 Playwright 验证面板交互、后台终止与浏览器重启恢复
+        if: *full_ci
         id: e2e
         run: pnpm test:e2e
       - name: 保存 Playwright 报告、失败截图、日志和 Trace
@@ -65,7 +87,7 @@ jobs:
             playwright-report/
           retention-days: 7
       - name: 保存安装包
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.e2e.outcome == 'success'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
           path: dist/uni-law-*.zip
