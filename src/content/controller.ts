@@ -62,7 +62,8 @@ export function startContent(
     if (msg.kind === 'points-presence') {
       const present = platform.inApp(new URL(location.href)) && points.onPoints();
       if (present && msg.register) {
-        request('points-ready').then(reply);
+        // 只有确认已离开积分页才回复 false。登记暂时失败时后台还会重连。
+        request('points-ready').then(registered => reply(registered || null));
         return true;
       }
       reply(present);

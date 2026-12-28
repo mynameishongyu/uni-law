@@ -65,7 +65,8 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
         id,
         { kind: 'points-presence', register: true },
         { frameId: 0 }
-      ).catch(() => false);
+      ).catch(() => null);
+      if (connected === false) return { error: '积分查询已取消，请返回“我的积分”后继续。' };
       if (!connected)
         return { waiting: true, opening: id, reason: '积分页未连接，请确认登录并刷新“我的积分”后继续。' };
     }

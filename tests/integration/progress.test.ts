@@ -350,6 +350,29 @@ test('积分页实际离开后清除原页面记录，不把旧地址当成可�
   expect((await session.get('points:31'))['points:31']).toBeUndefined();
 });
 
+test('离开积分页的登记先于查分回包清除时，确认离开才取消，暂时失联仍等待重连', async () => {
+  const env = worker();
+  const { send, tabs, app } = env;
+  const goal = { kind: 'delta' as const, date: state.day, target: 100, base: null, total: null };
+  await start(env, connect.account, { ...state, goal });
+  const points = { ...sender, tab: { id: 31, windowId: 2 }, url: base + app.platform.POINTS };
+  await send({ kind: 'points-ready' }, points);
+  tabs.get.mockResolvedValue({ windowId: 2, status: 'complete' });
+  tabs.sendMessage.mockImplementation(async (_, msg) => {
+    if (msg.kind === 'authorize') return 'running';
+    if (msg.kind === 'points-presence') return false;
+    await send({ kind: 'points-leave' }, points);
+    return { total: 999, date: state.day, range: { start: state.day, end: state.day } };
+  });
+  const score = request('score', { opening: 31 });
+  expect(await send(score, sender)).toEqual({ error: expect.stringContaining('积分查询已取消') });
+  tabs.sendMessage
+    .mockResolvedValueOnce('running')
+    .mockRejectedValueOnce(new Error('Receiving end does not exist'));
+  expect(await send(score, sender)).toMatchObject({ waiting: true, opening: 31 });
+  expect(tabs.create).not.toHaveBeenCalled();
+});
+
 test('同一窗口的积分页被回收时仅重载一次，重新核验原区间', async () => {
   const env = worker(),
     { send, tabs, app } = env;
