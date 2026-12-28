@@ -373,6 +373,10 @@ test('自动暂停后继续、运行中刷新、再次暂停和达标只展示�
     expect((await panel.measure('dialog', '历史记录')).text.match(/新增阅读/g)).toHaveLength(1);
     await panel.measure('button', '复制诊断日志');
     await panel.press('关闭历史记录');
+    await until(
+      '关闭后焦点回到历史记录按钮',
+      async () => (await panel.measure('button', '历史记录')).focused
+    );
   };
   await panel.expectText('已暂停');
   await oneRow('自动暂停');

@@ -59,7 +59,7 @@ export type ToPage = Protocol<
     authorize: Mode;
     wake: boolean;
     'list-presence': boolean;
-    'points-presence': boolean;
+    'points-presence': boolean | null;
     'confirm-close': boolean;
     'query-points': Score | PendingScore | Failure;
   }
