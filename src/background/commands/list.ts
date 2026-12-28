@@ -1,12 +1,11 @@
 import type { Progress } from '@/background/progress';
-import { jobStats, type Session } from '@/background/session';
+import { applyReads, jobStats, ownsJob, type Session } from '@/background/session';
 import type { Storage } from '@/background/storage';
 import { platform } from '@/platform';
 import type { Command, ListMessage, Sender } from '@/protocol';
 import { goals } from '@/task/goals';
-import { confirmReads } from '@/task/receipts';
 import { maxPending } from '@/task/state';
-import type { Child, Job } from '@/types/storage';
+import type { Child, Job, SavedProgress } from '@/types/storage';
 
 export function createListCommand(
   api: typeof chrome,
@@ -38,7 +37,7 @@ export function createListCommand(
     const error = await progress.destination(id, next, route);
     if (error) return { error };
     if ((await gate(id, next)) !== 'running') return false;
-    return progress.register(id, next, msg.state);
+    return progress.register(id, next, msg.state, sender.url);
   }
 
   async function openArticle(
@@ -80,6 +79,50 @@ export function createListCommand(
     return true;
   }
 
+  async function readStatus(msg: Command<'status'>, id: number, job: Job, owned: [string, Child][]) {
+    const total = owned.length + job.confirmed + job.missed;
+    async function saveStats(state: SavedProgress) {
+      await put(jobKey(id), job);
+      await storage.write(job, state);
+    }
+
+    if (
+      msg.expire &&
+      msg.expire === owned.length &&
+      !msg.uncertain &&
+      msg.known === total &&
+      (await storage.active(job))?.mode === 'running'
+    ) {
+      for (const [key, rec] of owned) {
+        if (rec.run === job.run) await settle(Number(key.slice('child:'.length)), 'missed');
+      }
+      const fresh = await get(jobKey(id));
+      if (!fresh || fresh.run !== job.run) return false;
+      return jobStats(fresh, (await children(id)).length);
+    }
+    if (
+      msg.readFlags &&
+      (job.outcomes?.pendingReads.length ||
+        job.outcomes?.deferred?.length ||
+        job.records.some(r => r.check?.reopened))
+    ) {
+      const saved = await storage.active(job);
+      if (!saved || saved.route !== job.route || saved.size !== msg.readFlags.length) return false;
+      if (applyReads(job, msg.readFlags, saved)) await saveStats(saved);
+    }
+    const stats = jobStats(job, owned.length);
+    if (!msg.uncertain && msg.known === total) return stats;
+    const state = await storage.active(job);
+    if (!state || state.route !== job.route) return false;
+    const missed = state.seen.length - owned.length - job.confirmed;
+    if (missed < job.missed || owned.some(([, child]) => !state.seen.includes(child.article))) return false;
+    if (missed > job.missed) {
+      job.missed = missed;
+      await saveStats(state);
+    }
+    return { ...stats, missed, seen: state.seen };
+  }
+
   async function listCommand(msg: ListMessage, sender: Sender) {
     const { id } = sender.tab;
     const job = await get(jobKey(id));
@@ -87,43 +130,14 @@ export function createListCommand(
     if (!isList(new URL(sender.url))) return false;
     if (msg.kind === 'connect') return progress.connect(msg, sender);
     if (msg.kind === 'history' || msg.kind === 'clear-history') return progress.history(msg, sender);
-    if (job?.ending) return false;
-    if (msg.kind === 'start') {
-      if (!job) return start(msg, sender);
-      return (
-        job.run === msg.run &&
-        job.document === sender.documentId &&
-        job.route === (await platform.fingerprint(sender.url)) &&
-        !!(await storage.active(job))
-      );
-    }
-    if (!job || job.run !== msg.run || job.document !== sender.documentId) return false;
+    if (!job) return msg.kind === 'start' && start(msg, sender);
+    if (job.ending || !ownsJob(job, sender, msg.run)) return false;
+    // 切换栏目后的第一份检查点会更新列表地址，其他命令只能来自已登记的地址。
     if (msg.kind === 'checkpoint') return progress.checkpoint(id, job, sender.url, msg.state, msg.readFlags);
     if (job.route !== (await platform.fingerprint(sender.url))) return false;
+    if (msg.kind === 'start') return !!(await storage.active(job));
     const owned = await children(id);
-    if (msg.kind === 'status') {
-      const outcomes = confirmReads(job.outcomes, msg.readFlags);
-      if (outcomes !== job.outcomes) {
-        const saved = await storage.active(job);
-        if (!saved || saved.route !== job.route || saved.size !== msg.readFlags?.length) return false;
-        job.outcomes = outcomes;
-        await put(jobKey(id), job);
-        await storage.write(job, saved);
-      }
-      const stats = jobStats(job, owned.length);
-      if (!msg.uncertain && msg.known === owned.length + job.confirmed + job.missed) return stats;
-      const state = await storage.active(job);
-      if (!state || state.route !== job.route) return false;
-      const missed = state.seen.length - owned.length - job.confirmed;
-      if (missed < job.missed || owned.some(([, child]) => !state.seen.includes(child.article))) return false;
-      if (missed > job.missed) {
-        job.missed = missed;
-        await put(jobKey(id), job);
-        await storage.write(job, state);
-      }
-      return { ...stats, missed, seen: state.seen };
-    }
-
+    if (msg.kind === 'status') return readStatus(msg, id, job, owned);
     return openArticle(msg, sender.tab, job, owned);
   }
 

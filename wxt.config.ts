@@ -22,11 +22,11 @@ export default defineConfig({
     name: `${name} | 法治学习助手`,
     short_name: name,
     description:
-      '按栏目验收，达到目标分数后自动停止。支持保存进度、中断恢复和查看本地任务历史。手动接管的详情页不会自动关闭。',
+      '从智慧法治平台首页进入文章列表，按栏目核对阅读和点赞，跟踪积分目标。自动保存进度，中断后尝试恢复，可在历史记录中查看任务成果和复制诊断日志。',
     icons: { ...commonIcons, 128: 'icons/icon-128.png' },
     action: {
       default_icon: { ...commonIcons, 20: 'icons/icon-20.png', 24: 'icons/icon-24.png' },
     },
-    permissions: ['storage'],
+    permissions: ['storage', 'alarms'],
   },
 });

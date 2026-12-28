@@ -4,6 +4,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect, NativeSelectOption } from '@/components/ui/native-select';
 import { Switch } from '@/components/ui/switch';
 import { goalModes, type PanelView, type Settings } from '@/panel/view-model';
+import { platform } from '@/platform';
 
 type Props = {
   settings: Settings;
@@ -37,7 +38,7 @@ export function TaskSettings({ settings, update, visible, configuring, view, cle
         <div className="rounded-md bg-muted px-3 py-2 text-xs leading-relaxed text-muted-foreground">
           自动核对
           <a
-            href="#/work/points"
+            href={platform.POINTS}
             target="_blank"
             rel="noopener"
             className="font-medium text-primary underline underline-offset-2"

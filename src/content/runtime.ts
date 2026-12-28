@@ -8,7 +8,14 @@ export function createRuntime(signal?: AbortSignal) {
     !!e?.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
   const shown = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].filter(visible);
   const disabled = (e: Element) => e.matches('[disabled],[aria-disabled="true"],.ant-pagination-disabled');
-  const typing = () => document.activeElement?.matches('input,textarea,[contenteditable="true"]');
+  let editingUntil = 0;
+  function onInput(event: Event) {
+    if (event.isTrusted && event.target === document.activeElement) editingUntil = Date.now() + 3000;
+  }
+  const typing = () =>
+    !document.hidden &&
+    Date.now() < editingUntil &&
+    !!document.activeElement?.matches('input,textarea,[contenteditable="true"]');
   const spinning = () => shown('.ant-spin-spinning').length > 0;
   const compact = (el: Element | undefined) => text(el).replace(/\s+/g, '');
 
@@ -48,7 +55,8 @@ export function createRuntime(signal?: AbortSignal) {
     // 内容脚本失效时仍需尽力保存进度并交还详情页。
     if (signal?.aborted && kind !== 'checkpoint' && kind !== 'release') return lost;
     try {
-      const message = chrome.runtime.sendMessage({ kind, ...data, pageHash: location.hash });
+      const pageHash = kind === 'list-entry' ? location.hash.split('?')[0] : location.hash;
+      const message = chrome.runtime.sendMessage({ kind, ...data, pageHash });
       const value: Reply<K> | undefined = await pTimeout(message, {
         milliseconds: kind === 'score' ? 17_500 : 8_000,
         signal,
@@ -59,7 +67,20 @@ export function createRuntime(signal?: AbortSignal) {
     }
   };
 
-  return { text, visible, shown, disabled, typing, spinning, compact, request, account, signal };
+  return {
+    offline: false,
+    text,
+    visible,
+    shown,
+    disabled,
+    onInput,
+    typing,
+    spinning,
+    compact,
+    request,
+    account,
+    signal,
+  };
 }
 
 export type Runtime = ReturnType<typeof createRuntime>;

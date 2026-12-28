@@ -15,7 +15,7 @@ test('生产 ZIP 只包含预期入口，保持 MV3、站点范围、权限和�
   expect(manifest.name).toBe('uni-law | 法治学习助手');
   expect(manifest.short_name).toBe('uni-law');
   expect(manifest.background?.service_worker).toBe('background.js');
-  expect(manifest.permissions).toStrictEqual(['storage']);
+  expect(manifest.permissions).toStrictEqual(['storage', 'alarms']);
   expect(Object.keys(manifest.icons!)).toStrictEqual(['16', '32', '48', '128']);
   expect(Object.keys(manifest.action!.default_icon!)).toStrictEqual(['16', '20', '24', '32', '48']);
   expect(manifest.host_permissions ?? []).toStrictEqual([]);

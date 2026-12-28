@@ -1,6 +1,7 @@
 import geist from '@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?inline';
 import { createRoot } from 'react-dom/client';
 import styles from '@/assets/styles/panel.css?inline';
+import { EntryPanel } from '@/panel/components/entry-panel';
 import { PanelDialog } from '@/panel/components/panel-dialog';
 import { Panel, type PanelActions } from './app';
 import {
@@ -22,6 +23,7 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
   const style = document.createElement('style');
   style.textContent = styles;
   const container = document.createElement('div');
+  container.className = 'dark';
   const overlays = document.createElement('div');
   overlays.lang = 'zh-CN';
   overlays.className = 'dark';
@@ -35,6 +37,12 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
   let settings = defaults;
   let lastView = '';
   return {
+    guide(enter: () => Promise<boolean>) {
+      if (lastView === 'guide') return;
+      lastView = 'guide';
+      host.style.display = 'block';
+      root.render(<EntryPanel key={revision} manifest={manifest} enter={enter} />);
+    },
     draw(snapshot: Snapshot, state: TaskState, connection: Connection) {
       const view = panelView(snapshot, state, connection);
       const key = JSON.stringify([revision, view, connection.ready, connection.temporary]);
@@ -42,12 +50,7 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
       lastView = key;
       host.style.display = 'block';
       root.render(
-        <PanelDialog
-          key={revision}
-          container={overlays}
-          version={manifest.version}
-          request={actions.historyRequest}
-        >
+        <PanelDialog key={revision} container={overlays} version={manifest.version} actions={actions}>
           <Panel
             manifest={manifest}
             actions={actions}
@@ -70,6 +73,7 @@ export function createPanel(manifest: chrome.runtime.Manifest, actions: PanelAct
     },
     reset() {
       revision++;
+      lastView = '';
       settings = defaults;
       host.style.display = 'none';
       root.render(null);

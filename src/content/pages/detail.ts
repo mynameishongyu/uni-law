@@ -1,11 +1,12 @@
 import type { Runtime } from '@/content/runtime';
+import { nextRetry, type Retry } from '@/task/retry';
 
 type Detail = {
   url: string;
   phase: 'claiming' | 'waiting' | 'managed' | 'checking' | 'closing';
   closeAccount?: string;
   locked: boolean;
-  clickedLike: boolean;
+  likeCheck?: Retry;
   observed: HTMLElement | null;
   stableAt: number;
   activeAt: number;
@@ -16,6 +17,7 @@ export function createDetail(
 ) {
   const { text, shown, spinning, disabled, request } = runtime;
   let detail: Detail | null = null;
+  let awaitingAccount: { url: string; until: number } | undefined;
   const active = (button: HTMLElement | null) =>
     Boolean(button?.classList.contains('review-content-bottom-item-active'));
   function control() {
@@ -24,12 +26,17 @@ export function createDetail(
   }
 
   function enter() {
-    if (!document.hidden) return;
+    awaitingAccount = undefined;
+    if (!document.hidden) {
+      const account = runtime.account();
+      if (!account) awaitAccount();
+      void request('manual-detail', { account });
+      return;
+    }
     detail = {
       url: location.href,
       phase: 'claiming',
       locked: false,
-      clickedLike: false,
       observed: null,
       stableAt: 0,
       activeAt: 0,
@@ -44,12 +51,18 @@ export function createDetail(
   }
   const current = (d: Detail) => document.hidden && d.url === location.href;
 
+  function awaitAccount() {
+    awaitingAccount = { url: location.href, until: Date.now() + 20_000 };
+  }
+
   async function claim(d: Detail) {
     d.phase = 'claiming';
-    const result = await request('claim', { account: runtime.account() });
+    const account = runtime.account();
+    const result = await request('claim', { account });
     if (detail !== d) return;
     if (!result) {
       detail = null;
+      if (!account && d.url === location.href) awaitAccount();
       return;
     }
     if (!current(d)) return leave();
@@ -87,18 +100,26 @@ export function createDetail(
       if (mode !== 'running') return leave();
 
       const button = observe(d);
-      if (!button || spinning()) return;
+      if (spinning()) return;
+      // 点赞按钮也是取消入口。点击后只复查状态，未确认就交还详情页。
+      if (d.likeCheck && !active(button)) {
+        if (Date.now() < d.likeCheck.at) return;
+        d.likeCheck = nextRetry(d.likeCheck);
+        if (!d.likeCheck) leave();
+        return;
+      }
+      if (!button) return;
       if (!active(button)) {
         if (d.locked || disabled(button) || text(button) !== '点赞' || Date.now() - d.stableAt < 1500) return;
         d.locked = true;
         button.click();
-        d.clickedLike = true;
+        d.likeCheck = nextRetry();
         return;
       }
       if (Date.now() - d.activeAt < 1500) return;
       d.phase = 'closing';
       d.closeAccount = account;
-      const result = await request('close', { account, liked: d.clickedLike });
+      const result = await request('close', { account, liked: !!d.likeCheck });
       if (detail !== d) return;
       if (result === 'paused') d.phase = 'managed';
       else if (!result) leave();
@@ -109,6 +130,18 @@ export function createDetail(
   }
 
   function tick() {
+    // 手动重开时账号可能晚于正文加载。只补一次匹配通知，始终不接管该页。
+    if (awaitingAccount) {
+      if (awaitingAccount.url !== location.href || Date.now() >= awaitingAccount.until) {
+        awaitingAccount = undefined;
+        return;
+      }
+      const account = runtime.account();
+      if (!account) return;
+      awaitingAccount = undefined;
+      void request('manual-detail', { account });
+      return;
+    }
     const d = detail;
     if (!d) return;
     if (!current(d)) return leave();

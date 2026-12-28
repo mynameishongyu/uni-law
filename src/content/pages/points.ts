@@ -1,6 +1,6 @@
 import pWaitFor from 'p-wait-for';
 import type { Runtime } from '@/content/runtime';
-import { platform } from '@/platform';
+import { accountScope, platform } from '@/platform';
 import type { ToPage } from '@/protocol';
 import { goals } from '@/task/goals';
 
@@ -64,12 +64,11 @@ export function createPoints(runtime: Runtime) {
     if (shown(scoreArea).length !== 1)
       return { waiting: true, reason: '未识别到积分区域，请刷新“我的积分”后继续。' };
     if (loading()) return { waiting: true, reason: '积分列表仍在加载，请检查“我的积分”后继续。' };
-    if (typing() && document.hasFocus()) return { error: '积分页正在编辑，待页面稳定后继续。' };
+    if (typing() && document.hasFocus()) return { waiting: true, reason: '正在编辑积分页，等待输入结束。' };
     const user = runtime.account();
     if (scope.startsWith('account:')) {
       if (!user) return { waiting: true, reason: '积分页未识别到账号，请确认已登录同一账号后继续。' };
-      if (`account:${await platform.fingerprint(user)}` !== scope)
-        return { error: '积分页账号不一致，已暂停。' };
+      if ((await accountScope(user)) !== scope) return { error: '积分页账号不一致，已暂停。' };
     }
     if (signal.aborted || !onPoints() || runtime.account() !== user)
       return { error: '积分页或账号已变化，请重新核对。' };
@@ -122,7 +121,8 @@ export function createPoints(runtime: Runtime) {
     function poll() {
       if (!onPoints() || today(Date.now()) !== day || runtime.account() !== user)
         return pWaitFor.resolveWith({ error: '积分页、账号或日期已变化，请重新核对。' });
-      if (hasQueryError()) return pWaitFor.resolveWith({ error: '积分页提示查询失败，请核对后继续。' });
+      if (hasQueryError())
+        return pWaitFor.resolveWith({ error: '积分页提示查询失败，请核对后继续。', retry: 'query' as const });
       if (waiting()) {
         updated = true;
         stableSince = 0;
@@ -164,6 +164,7 @@ export function createPoints(runtime: Runtime) {
         timeout: {
           milliseconds: 12_000,
           fallback: () => ({
+            ...(!equalRange(before, selectedRange) ? {} : { retry: 'query' as const }),
             error: !equalRange(before, selectedRange)
               ? filterHelp
               : '未确认积分页已更新，已暂停。请检查“查询”结果后继续。',
@@ -171,7 +172,9 @@ export function createPoints(runtime: Runtime) {
         },
       });
     } catch {
-      return { error: signal.aborted ? '积分查询已取消，请重新核对。' : '积分查询失败，请检查积分页。' };
+      return signal.aborted
+        ? { error: '积分查询已取消，请重新核对。' }
+        : { error: '积分查询失败，请检查积分页。', retry: 'query' };
     } finally {
       observer.disconnect();
     }

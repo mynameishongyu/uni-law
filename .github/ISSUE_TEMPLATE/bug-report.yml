@@ -11,7 +11,7 @@ body:
     id: description
     attributes:
       label: 遇到了什么问题？
-      description: 请说明操作步骤、预期结果和实际情况。可附脱敏截图。
+      description: 请说明操作步骤、预期结果和实际情况。任务中断时，可在「历史记录」中点「复制诊断日志」，检查并隐去敏感信息后附上相关片段。
       placeholder: 在第 2 页暂停并刷新后，点击「继续任务」，本应从第 2 页继续，面板却仍显示「已暂停」。
     validations:
       required: true
@@ -19,4 +19,4 @@ body:
     id: environment
     attributes:
       label: 使用环境（选填）
-      placeholder: uni-law 1.1.0，Chrome 140，macOS 15
+      placeholder: uni-law 1.1.1，Chrome 140，macOS 15

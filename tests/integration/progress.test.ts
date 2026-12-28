@@ -267,8 +267,10 @@ test('历史保留最近 100 条，按账号清空后另一个账号仍可查看
   vi.spyOn(Date, 'now').mockReturnValue(1);
   await send(request('end', { reason: '甲的任务' }), sender);
   for (let i = 0; i < 101; i++) {
-    await start(env, 'second');
-    await send(request('end', { reason: `乙的任务 ${i}` }), sender);
+    const task = `second-${i}`;
+    await send({ ...connect, account: 'second' }, sender);
+    expect(await send({ kind: 'start', run: task, state }, sender)).toBe(true);
+    await send(request('end', { run: task, reason: `乙的任务 ${i}` }), sender);
   }
   const { rows, scope } = await send(request('history'), sender);
   expect(rows).toHaveLength(100);
@@ -325,7 +327,10 @@ test('积分页在其他窗口或已关闭时不发送查分请求，也不重�
     .mockResolvedValueOnce({ windowId: 3, status: 'complete' })
     .mockRejectedValueOnce(new Error('No tab'));
   expect((await env.send(score, sender)).error).toContain('当前窗口');
-  expect((await env.send(score, sender)).error).toContain('未找到原积分页');
+  expect(await env.send(score, sender)).toMatchObject({
+    error: expect.stringContaining('未找到原积分页'),
+    retry: 'reopen',
+  });
   expect(env.tabs.sendMessage.mock.calls.every(([id]) => id === sender.tab.id)).toBe(true);
   expect(env.tabs.create).not.toHaveBeenCalled();
 });
@@ -428,17 +433,22 @@ test('恢复后校验账号、页面内容和积分基线，跨日期保持暂�
   expect(app.recovery.restore(data, 'sample-user').mode).toBe('paused');
 });
 
+function mockManagedDetail(tabs: ReturnType<typeof worker>['tabs']) {
+  const detail = { ...sender, tab: { id: 21, windowId: 2 }, documentId: 'detail', url: open.url };
+  tabs.get.mockImplementation(async () => ({ ...detail.tab, url: open.url, active: false }));
+  tabs.sendMessage.mockImplementation(async (id, msg) =>
+    id === sender.tab.id ? 'running' : msg.kind === 'confirm-close'
+  );
+  return detail;
+}
+
 test('后台休眠后重新加载脚本，原详情页仍能认领并且只结算一次', async () => {
   const env = worker();
   await start(env);
   expect(await env.send(open, sender)).toBe(true);
   const { send, tabs, listeners } = worker(env, env.session);
-  const detail = { ...sender, tab: { id: 21, windowId: 2 }, documentId: 'detail', url: open.url };
+  const detail = mockManagedDetail(tabs);
   const closed: number[] = [];
-  tabs.get.mockImplementation(async () => ({ ...detail.tab, url: open.url, active: false }));
-  tabs.sendMessage.mockImplementation(async (id, msg) =>
-    id === sender.tab.id ? 'running' : msg.kind === 'confirm-close'
-  );
   tabs.remove.mockImplementation(async id => {
     closed.push(id);
   });
@@ -463,11 +473,7 @@ test('新增点赞等待详情确认，新增阅读等待原列表已读，刷�
   await start(env);
   const { send, tabs } = env;
   const account = connect.account;
-  const detail = { ...sender, tab: { id: 21, windowId: 2 }, documentId: 'detail', url: open.url };
-  tabs.get.mockImplementation(async () => ({ ...detail.tab, url: open.url, active: false }));
-  tabs.sendMessage.mockImplementation(async (id, msg) =>
-    id === sender.tab.id ? 'running' : msg.kind === 'confirm-close'
-  );
+  const detail = mockManagedDetail(tabs);
   expect(await send({ ...open, unreadIndex: state.size }, sender)).toBe(false);
   expect(await send({ ...open, unreadIndex: 1 }, sender)).toBe(true);
   expect(await send({ kind: 'claim', account }, detail)).toBe(true);
@@ -488,11 +494,12 @@ test('新增点赞等待详情确认，新增阅读等待原列表已读，刷�
   expect((await worker(env).send(connect, reload)).stats.outcomes).toEqual(counted);
   const { rows } = await cold.send(request('history'), reload);
   expect(rows[0].outcomes).toEqual({ reads: 1, likes: 1, points: null });
-  expect(rows[1].outcomes).toEqual({ reads: 0, likes: 1, points: null });
+  expect(rows).toHaveLength(1);
+  expect(rows[0].events.map((event: { status: string }) => event.status)).toEqual(['中断', '中断', '中断']);
 });
 
 test.each([connect.account, ''])(
-  '暂停与达标分别保留当时的累计分差，历史不保存积分详情 · %s',
+  '暂停、继续和达标共用一条历史，更新分差且不保存积分详情 · %s',
   async account => {
     const env = worker();
     const range = { start: defaults.day, end: defaults.day };
@@ -501,14 +508,19 @@ test.each([connect.account, ''])(
     await start(env, account, initial);
     const paused = { ...initial, mode: 'paused', reason: '手动暂停' };
     expect(await env.send(request('checkpoint', { state: paused }), sender)).toBe(true);
+    expect((await env.send(request('history'), sender)).rows[0].outcomes.points).toBe(10);
     expect(await env.send(request('checkpoint', { state: initial }), sender)).toBe(true);
     expect(
       await env.send(request('end', { status: '已达标', reason: '目标已达成', finalTotal: 120 }), sender)
     ).toBe(true);
     const { rows } = await env.send(request('history'), sender);
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(1);
     expect(rows[0].outcomes).toEqual({ reads: 0, likes: 0, points: 30 });
-    expect(rows[1].outcomes).toEqual({ reads: 0, likes: 0, points: 10 });
+    expect(rows[0].events).toMatchObject([
+      { reason: '手动暂停' },
+      { status: '运行中' },
+      { status: '已达标' },
+    ]);
     expect(JSON.stringify(rows)).not.toMatch(/pendingReads|range|total|base|sample-user|article-title/);
   }
 );
@@ -545,7 +557,7 @@ test.each(['running', 'paused'])(
   }
 );
 
-test('查分消息超时后不自动重连或再次查询，迟到的分数不写入任务', async () => {
+test('查分超时由列表调度重试，后台不重复查询，迟到分数不写入任务', async () => {
   const env = worker();
   const goal = { kind: 'delta' as const, date: state.day, target: 30, base: null, total: null };
   await start(env, connect.account, { ...state, goal });
@@ -563,9 +575,257 @@ test('查分消息超时后不自动重连或再次查询，迟到的分数不�
   const score = env.send(request('score', { allowOpen: true }), sender);
   await queried.promise;
   await vi.advanceTimersByTimeAsync(13_000);
-  await expect(score).resolves.toEqual({ error: expect.stringContaining('超时') });
+  await expect(score).resolves.toEqual({ error: expect.stringContaining('超时'), retry: 'query' });
   answer.resolve({ total: 100, date: state.day, range: { start: state.day, end: state.day } });
   expect(env.tabs.sendMessage.mock.calls.map(([, msg]) => msg.kind)).toEqual(['authorize', 'query-points']);
   expect(env.tabs.create).not.toHaveBeenCalled();
   expect((await env.db.progress.toArray())[0]?.state.goal).toEqual(goal);
+});
+
+test.each([connect.account, ''])(
+  '同一任务暂停、继续、刷新、再暂停、完成始终只有一条历史，账号 %s',
+  async account => {
+    const env = worker();
+    await start(env, account);
+    const { send } = env;
+    const counts: number[] = [];
+    const owner = { ...sender };
+    async function check(status: string) {
+      const { rows } = await send(request('history'), owner);
+      counts.push(rows.length);
+      expect(rows[0]).toMatchObject({ run, status });
+      return rows[0];
+    }
+    const save = async (mode: string, reason = '') => {
+      expect(await send(request('checkpoint', { state: { ...state, mode, reason } }), owner)).toBeTruthy();
+    };
+    await save('paused', '列表超时');
+    await check('已暂停');
+    await save('running');
+    await check('运行中');
+    owner.documentId = 'new-document';
+    expect((await send({ ...connect, account }, owner)).saved.run).toBe(run);
+    await check('中断');
+    await save('paused', '排序发生变化');
+    await save('paused', '排序发生变化');
+    await check('已暂停');
+    await save('running');
+    await send(request('end', { status: '已完成', reason: '本次完成' }), owner);
+    const row = await check('已完成');
+    expect(counts).toEqual([1, 1, 1, 1, 1]);
+    expect(row.events.map((event: { status: string }) => event.status)).toEqual([
+      '自动暂停',
+      '运行中',
+      '中断',
+      '自动暂停',
+      '运行中',
+      '已完成',
+    ]);
+    expect(row.events[0].reason).toBe('列表超时');
+    expect(row.events[3].reason).toBe('排序发生变化');
+    expect(await send(request('start', { state, run: 'another' }), owner)).toBe(true);
+    await send(request('end', { run: 'another', reason: '主动停止' }), owner);
+    expect((await send(request('history'), owner)).rows).toMatchObject([
+      { run: 'another', status: '已停止' },
+      { run, status: '已完成' },
+    ]);
+  }
+);
+
+test('关闭三篇再手动打开时只认原列表已读，不接管新标签、不重复计数或推断点赞', async () => {
+  const env = worker();
+  const { tabs, send, listeners } = env;
+  await start(env, connect.account, { ...state, size: 3, cursor: 0 });
+  const urls = [1, 2, 3].map(id => open.url.replace('=9', `=${id}`));
+  for (const [index, url] of urls.entries()) {
+    tabs.create.mockResolvedValueOnce({ id: 30 + index, windowId: 2, active: false, url });
+    expect(await send({ ...open, url, unreadIndex: index }, sender)).toBe(true);
+  }
+  expect(await send(request('status'), sender)).toMatchObject({ pending: 3, missed: 0 });
+  for (const id of [31, 30, 32]) listeners.removed!(id);
+  const all = request('status', { readFlags: [true, true, true] });
+  const manual = (index: number, windowId = 2) => ({
+    ...sender,
+    tab: { id: 40 + index, windowId, openerTabId: index ? 39 + index : sender.tab.id },
+    documentId: `new-${index}`,
+    url: `${urls[index]}&from=list`,
+  });
+  const observe = { kind: 'manual-detail', account: connect.account };
+  await send({ ...observe, account: 'other' }, manual(0));
+  await send(observe, manual(1, 3));
+  await send(observe, { ...manual(2), url: `${urls[2]}&articleId=9` });
+  expect(await send(all, sender)).toMatchObject({ missed: 3, confirmed: 0, pending: 0 });
+  for (let i = 0; i < 3; i++) {
+    expect(await send({ ...observe, kind: i === 1 ? 'claim' : 'manual-detail' }, manual(i))).toBe(false);
+    expect(await send({ ...observe, kind: 'close', liked: true }, manual(i))).toBe(false);
+  }
+  expect(await send(request('status', { readFlags: [false, false, false] }), sender)).toMatchObject({
+    missed: 3,
+    confirmed: 0,
+  });
+  expect(await send(request('status', { readFlags: [true, false, true] }), sender)).toMatchObject({
+    missed: 1,
+    confirmed: 2,
+    outcomes: { reads: 2, likes: 0 },
+    records: [{ url: urls[1] }],
+  });
+  const expected = { missed: 0, confirmed: 3, records: [], outcomes: { reads: 3, likes: 0 } };
+  expect(await send(all, sender)).toMatchObject(expected);
+  expect(await send(all, sender)).toMatchObject(expected);
+  expect(tabs.remove).not.toHaveBeenCalled();
+  expect(tabs.create).toHaveBeenCalledTimes(3);
+  await send(request('end', { status: '已完成', reason: '完成', readFlags: all.readFlags }), sender);
+  expect((await send(request('history'), sender)).rows[0]).toMatchObject({
+    confirmed: 3,
+    missed: 0,
+    outcomes: { reads: 3, likes: 0 },
+  });
+});
+
+test('匿名手动重开只接受原列表来源，翻页后相同行号的已读不计入上一页', async () => {
+  const env = worker();
+  await start(env, '');
+  const { send, listeners } = env;
+  await send({ ...open, unreadIndex: 1 }, sender);
+  listeners.removed!(21);
+  const detail = { ...sender, tab: { id: 41, windowId: 2 }, url: open.url };
+  const observe = { kind: 'manual-detail', account: '' };
+  await send(observe, detail);
+  const all = request('status', { readFlags: [true, true] });
+  expect(await send(all, sender)).toMatchObject({ missed: 1, confirmed: 0 });
+  await send(observe, { ...detail, tab: { ...detail.tab, openerTabId: sender.tab.id } });
+  await send(request('checkpoint', { state: { ...state, page: '36', signature: 'another' } }), sender);
+  expect(await send(all, sender)).toMatchObject({ missed: 1, confirmed: 0 });
+});
+
+test('查分过程中用户刷新积分页，丢弃旧文档回包并沿用原区间和起始分', async () => {
+  const env = worker();
+  const { send, tabs } = env;
+  const range = { start: state.day, end: state.day };
+  const goal = { kind: 'delta' as const, date: state.day, base: 90, total: 100, target: 30, range };
+  await start(env, connect.account, { ...state, goal });
+  const points = { ...sender, tab: { id: 31, windowId: 2 }, url: base + env.app.platform.POINTS };
+  await send({ kind: 'points-ready' }, points);
+  tabs.get.mockResolvedValue({ windowId: 2, status: 'complete' });
+  const asked = Promise.withResolvers<void>();
+  const old = Promise.withResolvers<object>();
+  tabs.sendMessage.mockImplementation(async (_, msg, opts) => {
+    if (msg.kind === 'authorize') return 'running';
+    if (msg.kind === 'points-presence') return true;
+    if (opts.documentId === points.documentId) {
+      asked.resolve();
+      return old.promise;
+    }
+    expect(msg.range).toEqual(range);
+    expect(opts.documentId).toBe('new-points');
+    return { total: 110, date: state.day, range };
+  });
+  const score = request('score', { tabId: 31, range });
+  const before = send(score, sender);
+  await asked.promise;
+  await send({ kind: 'points-ready' }, { ...points, documentId: 'new-points' });
+  old.resolve({ total: 990, date: state.day, range });
+  expect(await before).toEqual({ waiting: true, opening: 31 });
+  expect(await send(score, sender)).toMatchObject({ total: 110, range, tabId: 31 });
+  expect((await env.db.progress.toArray())[0]?.state.goal).toEqual(goal);
+  expect(tabs.create).not.toHaveBeenCalled();
+});
+
+test('离开本页后未核对阅读只跟随相同文章编号，不沿用行号', async () => {
+  const env = worker();
+  const first = { ...state, pageIds: ['8', '9'] };
+  await start(env, connect.account, first);
+  await env.send({ ...open, unreadIndex: 1 }, sender);
+  const child = { ...sender, tab: { id: 21, windowId: 2 }, url: open.url, documentId: 'child' };
+  env.tabs.get.mockResolvedValue({ windowId: 2, active: false });
+  env.tabs.sendMessage.mockImplementation(async (_, msg) => (msg.kind === 'authorize' ? 'running' : true));
+  expect(await env.send({ kind: 'claim', account: connect.account }, child)).toBe(true);
+  expect(await env.send({ kind: 'close', account: connect.account, liked: true }, child)).toBe(true);
+  const next = { ...first, page: '36', signature: 'next', pageIds: ['7', '6'] };
+  expect(await env.send(request('checkpoint', { state: next }), sender)).toBe(true);
+  const status = request('status', { known: 1, readFlags: [true, true] });
+  expect((await env.send(status, sender)).outcomes).toMatchObject({
+    reads: 0,
+    likes: 1,
+    pendingReads: [],
+    deferred: ['9'],
+  });
+  await env.send(
+    request('checkpoint', { state: { ...next, page: '37', signature: 'reshuffled', pageIds: ['9', '4'] } }),
+    sender
+  );
+  for (let i = 0; i < 2; i++)
+    expect((await env.send(status, sender)).outcomes).toMatchObject({ reads: 1, likes: 1, pendingReads: [] });
+});
+
+test('定时检查只唤醒当前运行的列表，回收后只重新加载原标签一次', async () => {
+  const env = worker();
+  await start(env);
+  const { alarms, listeners, tabs, send } = env;
+  await vi.waitFor(() => expect(alarms.create).toHaveBeenCalledWith('uni-law-watch', { periodInMinutes: 1 }));
+  tabs.get.mockResolvedValue({ windowId: 2, discarded: false, url: sender.url, status: 'complete' });
+  const watch = async () => {
+    await listeners.alarm!({ name: 'uni-law-watch' });
+  };
+  await watch();
+  expect(tabs.sendMessage).toHaveBeenCalledWith(11, { kind: 'wake', run }, { documentId: 'before' });
+  tabs.get.mockResolvedValue({ windowId: 2, discarded: true, url: sender.url });
+  listeners.updated!(11, { discarded: true });
+  await watch();
+  await watch();
+  expect(tabs.reload).toHaveBeenCalledExactlyOnceWith(11);
+  await send(connect, reload);
+  await send(request('checkpoint', { state: { ...state, mode: 'paused' } }), reload);
+  await watch();
+  expect(tabs.reload).toHaveBeenCalledTimes(1);
+  expect(alarms.clear).toHaveBeenCalledWith('uni-law-watch');
+});
+test('定时检查不会操作已导航到别处的标签页', async () => {
+  const env = worker();
+  await start(env);
+  env.tabs.get.mockResolvedValue({ windowId: 2, discarded: true, url: `${base}#/homePage` });
+  env.listeners.updated!(11, { discarded: true });
+  await env.listeners.alarm!({ name: 'uni-law-watch' });
+  expect(env.tabs.reload).not.toHaveBeenCalled();
+  expect(env.tabs.create).not.toHaveBeenCalled();
+});
+
+test.each(['', connect.account])('回收后更换标签编号仍保留任务和在途文章 · %s', async account => {
+  const env = worker();
+  await start(env, account);
+  expect(await env.send(open, sender)).toBe(true);
+  env.tabs.get.mockResolvedValue({ windowId: 2, discarded: true, url: sender.url });
+  env.listeners.replaced!(22, 11);
+  const newSender = { ...reload, tab: { id: 22, windowId: 2 } };
+  const next = await env.send({ ...connect, account, discarded: true }, newSender);
+  expect(next.saved.run).toBe(run);
+  expect(next.stats.pending).toBe(1);
+  expect((await env.session.get('child:21'))['child:21']).toMatchObject({ owner: 22 });
+  expect(await env.session.getKeys()).not.toContain('job:11');
+  expect(await env.send(open, newSender)).toBe(false);
+  expect(env.tabs.create).toHaveBeenCalledTimes(1);
+});
+
+test('回收积分页替换编号后只重新加载新编号的标签，不额外开页', async () => {
+  const env = worker();
+  const range = { start: state.day, end: state.day };
+  const goal = { kind: 'delta' as const, date: state.day, target: 80, base: 90, total: 100, range };
+  await start(env, connect.account, { ...state, goal });
+  const points = { ...sender, tab: { id: 31, windowId: 2 }, url: base + env.app.platform.POINTS };
+  await env.send({ kind: 'points-ready' }, points);
+  env.tabs.get.mockResolvedValue({ windowId: 2, discarded: true });
+  env.listeners.replaced!(32, 31);
+  const query = request('score', { tabId: 31, range });
+  expect(await env.send(query, sender)).toMatchObject({ waiting: true, opening: 32, reloading: true });
+  expect(env.tabs.reload).toHaveBeenCalledExactlyOnceWith(32);
+  env.tabs.get.mockResolvedValue({ windowId: 2, status: 'complete' });
+  await env.send(
+    { kind: 'points-ready' },
+    { ...points, tab: { id: 32, windowId: 2 }, documentId: 'reloaded' }
+  );
+  env.tabs.sendMessage.mockImplementation(async (_, msg) =>
+    msg.kind === 'authorize' ? 'running' : { total: 110, date: state.day, range }
+  );
+  expect(await env.send({ ...query, opening: 32 }, sender)).toMatchObject({ tabId: 32, total: 110, range });
+  expect(env.tabs.create).not.toHaveBeenCalled();
 });

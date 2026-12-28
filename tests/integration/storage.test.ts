@@ -1,4 +1,7 @@
+import { Dexie } from 'dexie';
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb';
 import { expect, test, vi } from 'vitest';
+import { platform } from '@/platform';
 import { appBase, checkpoint as defaults, worker } from '../helpers/extension';
 
 const sender = {
@@ -137,4 +140,46 @@ test('新版总分首次恢复不限制为当天，未知快照版本不能自�
   Object.assign(item!.state, { version: 99 });
   await env.db.progress.put(item!);
   expect((await worker(env).send(connect, sender)).blocked).toContain('格式异常');
+});
+
+test('升级旧数据库保留无任务编号的同名历史，按任务合并新记录并限制诊断长度', async () => {
+  const indexedDB = new IDBFactory();
+  const previous = new Dexie('uni-law', { indexedDB, IDBKeyRange });
+  previous.version(1).stores({ progress: '[scope+state.run], [scope+state.route]', history: '++id, scope' });
+  const scope = `account:${await platform.fingerprint(connect.account)}`;
+  const row = {
+    page: '1',
+    column: '相同栏目',
+    at: 1,
+    status: '已暂停',
+    confirmed: 0,
+    missed: 0,
+    reason: '旧记录',
+  };
+  await previous.table('history').bulkAdd([
+    { scope, row },
+    { scope, row },
+  ]);
+  previous.close();
+  const { send, tabs } = worker({ indexedDB });
+  tabs.sendMessage.mockResolvedValue('running');
+  await send(connect, sender);
+  expect(await send({ kind: 'start', run, state: { ...defaults, column: '相同栏目' } }, sender)).toBe(true);
+  for (let i = 0; i < 34; i++) {
+    const mode = i % 2 === 0 ? 'paused' : 'running';
+    const state = { ...defaults, column: '相同栏目', mode, reason: `暂停 ${i}` };
+    expect(await send({ kind: 'checkpoint', run, state }, sender)).toBeTruthy();
+  }
+  const { rows } = await send({ kind: 'history' }, sender);
+  expect(rows).toHaveLength(3);
+  expect(rows.slice(1)).toEqual([row, row]);
+  expect(rows[0].events).toHaveLength(32);
+  expect(rows[0].events[0].reason).toBe('暂停 2');
+  expect(await send({ kind: 'clear-history', scope, confirmed: true }, sender)).toBe(true);
+  expect((await send({ kind: 'history' }, sender)).rows).toHaveLength(0);
+  expect(await send({ kind: 'end', run, reason: '清空之后停止' }, sender)).toBe(true);
+  const after = await send({ kind: 'history' }, sender);
+  expect(after.rows[0].events).toEqual([
+    expect.objectContaining({ status: '已停止', reason: '清空之后停止' }),
+  ]);
 });

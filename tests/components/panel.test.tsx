@@ -39,12 +39,13 @@ function setup(ready = true) {
     stopTask: vi.fn(),
     clearInputError: vi.fn(),
     historyRequest: vi.fn(),
+    diagnosticLog: vi.fn(),
   } satisfies PanelActions;
   function panel(ready: boolean, task: PanelTask | null = null) {
     const state = { task, notice: '', inputError: false };
     const view = panelView(page, state, { ready });
     return (
-      <PanelDialog container={overlays} version={manifest.version} request={actions.historyRequest}>
+      <PanelDialog container={overlays} version={manifest.version} actions={actions}>
         <Panel
           manifest={manifest}
           actions={actions}
@@ -244,6 +245,47 @@ test('折叠后仍能暂停和继续，展开后可以停止任务', async () =>
   expect(screen.getByText('还差 15 分')).toBeVisible();
   await user.click(button('停止'));
   expect(actions.stopTask).toHaveBeenCalledOnce();
+});
+
+test('历史只有一个诊断入口，列表不展示技术细节，剪贴板被拒时可以手动复制', async () => {
+  const { user, actions } = setup();
+  const write = vi
+    .spyOn(navigator.clipboard, 'writeText')
+    .mockResolvedValueOnce()
+    .mockRejectedValueOnce(new Error());
+  const reason = '已读标记仍未更新，请核对列表。';
+  const diagnostic = '列表在后台 · 已等待 60 秒，查询 0 次 · 检查间隔 60 秒';
+  const report = `自动暂停\n${reason}\n${diagnostic}`;
+  actions.diagnosticLog.mockResolvedValue(report);
+  actions.historyRequest.mockResolvedValueOnce({
+    ...history,
+    rows: [
+      { ...history.rows[0], reason, diagnostic },
+      { ...history.rows[0], column: '其他栏目', diagnostic: '其他诊断' },
+    ],
+  });
+  await user.click(button('历史记录'));
+  expect(await screen.findByText(reason)).toBeVisible();
+  expect(screen.queryByText(diagnostic)).toBeNull();
+  expect(actions.diagnosticLog).not.toHaveBeenCalled();
+  await user.click(button('复制诊断日志'));
+  expect(write).toHaveBeenCalledExactlyOnceWith(report);
+  await user.click(button('已复制'));
+  expect(await screen.findByText('请手动复制')).toBeVisible();
+  const field = screen.getByRole('textbox', { name: '诊断日志' });
+  expect(field).toHaveValue(report);
+  expect(field).toHaveAttribute('readonly');
+});
+
+test('没有日志时不改动剪贴板', async () => {
+  const { user, actions } = setup();
+  const write = vi.spyOn(navigator.clipboard, 'writeText');
+  actions.historyRequest.mockResolvedValueOnce({ ...history, rows: [] });
+  await user.click(button('历史记录'));
+  await screen.findByText('暂无历史记录');
+  await user.click(button('复制诊断日志'));
+  expect(await screen.findByText('暂无诊断日志')).toBeVisible();
+  expect(write).not.toHaveBeenCalled();
 });
 
 test('历史按记录展示本次成果、暂停原因和待核对提醒，旧版记录保留确认篇数', async () => {

@@ -1,5 +1,7 @@
 import type { Failure, Range, Score } from '@/protocol';
 import type { Goal } from '@/types/storage';
+import type { Retry } from './retry';
+
 export type RunningGoal = Goal & {
   check: 'initial' | 'article' | 'column' | 'resume' | 'retry' | '';
   after: number;
@@ -8,6 +10,7 @@ export type RunningGoal = Goal & {
   opening?: number;
   tabId?: number;
   triedOpen?: boolean;
+  retry?: Retry;
   reloading?: boolean;
   fresh?: boolean;
 };

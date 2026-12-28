@@ -1,5 +1,6 @@
 import type { Stats } from '@/protocol';
 import { goals } from '@/task/goals';
+import { skippedCount, unresolvedReads } from '@/task/receipts';
 import { elapsedTime, type Mode, remainingArticles, type TaskClock, type TaskOptions } from '@/task/state';
 import type { Goal, HistoryRow, OutcomeCounts, ProgressSnapshot } from '@/types/storage';
 
@@ -8,7 +9,16 @@ export type Connection = { ready: boolean; temporary?: boolean; message?: string
 export type PanelTask = TaskClock &
   Pick<
     ProgressSnapshot,
-    'page' | 'columnLabel' | 'pageChecks' | 'cursor' | 'size' | 'includeRead' | 'multi'
+    | 'page'
+    | 'columnLabel'
+    | 'pageChecks'
+    | 'cursor'
+    | 'size'
+    | 'includeRead'
+    | 'multi'
+    | 'missingIds'
+    | 'skipped'
+    | 'skippedColumns'
   > & {
     mode: Exclude<Mode, 'idle'>;
     stats: Stats;
@@ -104,7 +114,12 @@ function taskLabel(task: PanelTask) {
   if (task.mode === 'paused') return '已暂停';
   if (task.mode !== 'done') return '运行中';
   if (goals.hasTarget(task.goal)) return task.reached ? '已达标' : '未达标';
-  return task.stats.missed ? '待核对' : '已完成';
+  return task.stats.missed ||
+    skippedCount(task) ||
+    task.skippedColumns ||
+    unresolvedReads(task.stats.outcomes)
+    ? '待核对'
+    : '已完成';
 }
 
 function formatOutcomes(outcomes: OutcomeCounts | undefined, gain: number | null, missing = '未获取') {
@@ -144,7 +159,7 @@ export function historyView(row: HistoryRow, now: Date) {
   const { column, page, reason, missed, outcomes } = row;
   const status = row.status === '已暂停' ? pauseLabel(row) : row.status;
   const showReason =
-    !['手动暂停', '已达标', '已完成'].includes(status) &&
+    !['手动暂停', '运行中', '已达标', '已完成'].includes(status) &&
     reason !== '任务已暂停。' &&
     reason !== '任务已停止。';
   const review = outcomes && missed ? `有 ${fmt(missed)} 篇文章待核对。` : '';
@@ -154,7 +169,9 @@ export function historyView(row: HistoryRow, now: Date) {
     status,
     time: historyTime(row.at, now),
     outcomes: outcomes && formatOutcomes(outcomes, outcomes.points),
-    note: [showReason && reason, review, reads].filter(Boolean).join(' '),
+    note: [showReason && reason, review, reads, row.skippedColumns && `跳过 ${row.skippedColumns} 个栏目。`]
+      .filter(Boolean)
+      .join(' '),
   };
 }
 
@@ -207,7 +224,7 @@ function taskSummary(
       if (left) lines.push(`已停止，本页剩余 ${left} 篇未处理。`);
     } else lines.push(`本页待处理 ${left} 篇 · 后台 ${pending} 篇`);
     hint = t.saveMessage || t.hint;
-    lines.push(`累计确认 ${confirmed} 篇 · 未确认 ${missed} 篇`, hint);
+    lines.push(`累计确认 ${confirmed} 篇 · 未确认 ${missed + skippedCount(t)} 篇`, hint);
   } else {
     hint =
       connection.message ||
@@ -235,7 +252,10 @@ export function panelView(s: Snapshot, state: TaskState, connection: Connection)
   const { task: t, notice, inputError } = state;
   const mode = t?.mode || 'idle';
   const action = mode === 'running' || mode === 'paused' ? mode : '';
-  const warn = t ? Boolean(t.stats.missed || t.mode === 'paused' || t.reached === false) : Boolean(notice);
+  const issueCount = t ? t.stats.missed + skippedCount(t) : 0;
+  const warn = t
+    ? Boolean(issueCount || t.skippedColumns || t.mode === 'paused' || t.reached === false)
+    : Boolean(notice);
   const { summary: pageSummary, ...articles } = articleView(s, t);
   const { label, summary, hint } = taskSummary(s, state, connection, pageSummary);
   const context = goals.hasTarget(t?.goal)
@@ -248,9 +268,9 @@ export function panelView(s: Snapshot, state: TaskState, connection: Connection)
     button: buttons[mode],
     disabled: !!state.ending || (!action && !s.valid) || (!t && !connection.ready),
     inputError: !t && inputError,
-    issueCount: t?.stats.missed ?? 0,
+    issueCount,
     issues,
-    issuesTruncated: (t?.stats.missed ?? 0) > issues.length,
+    issuesTruncated: issueCount > issues.length,
     context,
     outcomes: t && formatOutcomes(t.stats.outcomes, goals.gain(t.goal), checking ? '查询中' : '未获取'),
     display: {

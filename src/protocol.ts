@@ -21,7 +21,7 @@ export type ConnectionResult = { temporary?: boolean; blocked?: string } & (
 export type Range = NonNullable<Goal['range']>;
 export type Score = { total: number; date: string; range: Range };
 type PendingScore = { waiting: true; opening?: number; reloading?: boolean; reason?: string };
-export type Failure = { error: string };
+export type Failure = { error: string; retry?: 'reopen' | 'query' };
 export type HistoryData = { scope: string; rows: HistoryRow[] };
 type Mode = 'running' | 'paused' | 'stopped';
 
@@ -33,6 +33,7 @@ type Protocol<M extends { kind: string }, Replies extends Record<M['kind'], unkn
 export type ToBackground = Protocol<
   BackgroundMessage,
   {
+    'list-entry': string;
     connect: ConnectionResult;
     start: true | Failure;
     status: Status;
@@ -43,6 +44,7 @@ export type ToBackground = Protocol<
     history: HistoryData;
     'clear-history': boolean;
     claim: true | 'waiting';
+    'manual-detail': boolean;
     check: Mode;
     release: boolean;
     close: true | 'paused';
@@ -55,6 +57,7 @@ export type ToPage = Protocol<
   PageMessage,
   {
     authorize: Mode;
+    wake: boolean;
     'list-presence': boolean;
     'points-presence': boolean;
     'confirm-close': boolean;
@@ -72,7 +75,11 @@ export type RequestBackground<Keys extends keyof ToBackground = keyof ToBackgrou
 ) => Promise<Reply<K>>;
 
 export type HistoryRequest = RequestBackground<'history' | 'clear-history'>;
-export type Sender = { tab: { id: number; windowId: number }; documentId: string; url: string };
+export type Sender = {
+  tab: { id: number; windowId: number; openerTabId?: number };
+  documentId: string;
+  url: string;
+};
 export type ListMessage = Command<
   'start' | 'checkpoint' | 'open' | 'prepare-end' | 'end' | 'connect' | 'status' | 'history' | 'clear-history'
 >;

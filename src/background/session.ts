@@ -1,9 +1,52 @@
-import { sendToPage } from '@/protocol';
-import type { Job } from '@/types/storage';
+import { type Sender, sendToPage } from '@/protocol';
+import { confirmReads } from '@/task/receipts';
+import type { Job, SavedProgress } from '@/types/storage';
 import type { Storage } from './storage';
 
+export function ownsJob(job: Job, sender: Sender, run: string) {
+  return job.document === sender.documentId && job.run === run;
+}
+
 export function jobStats({ confirmed, missed, outcomes, records }: Job, pending: number) {
-  return { pending, confirmed, missed, outcomes, records };
+  return { pending, confirmed, missed, outcomes, records: records.map(({ title, url }) => ({ title, url })) };
+}
+
+// 打开详情本身不算成果。原栏目、原页、原顺序的同一行变为已读后，才核销一次。
+export function applyReads(job: Job, flags: boolean[], state: SavedProgress) {
+  if (state.size !== flags.length || state.route !== job.route) return false;
+  const outcomes = confirmReads(job.outcomes, flags);
+  // 已翻页的回执只认相同、唯一的文章编号，不再按原行号匹配。
+  if (!outcomes) return false;
+  let changed = outcomes !== job.outcomes;
+  if (outcomes.deferred?.length && state.pageIds) {
+    const ids = state.pageIds;
+    outcomes.deferred = outcomes.deferred.filter(id => {
+      const index = ids.indexOf(id);
+      if (!id || index < 0 || index !== ids.lastIndexOf(id) || !flags[index]) return true;
+      outcomes.reads++;
+      changed = true;
+      return false;
+    });
+  }
+  job.outcomes = outcomes;
+  job.records = job.records.filter(({ check }) => {
+    if (
+      !check?.reopened ||
+      check.page !== state.page ||
+      check.selected !== state.selected ||
+      check.signature !== state.signature ||
+      check.route !== state.route ||
+      !flags[check.index] ||
+      !job.missed
+    )
+      return true;
+    job.missed--;
+    job.confirmed++;
+    outcomes.reads++;
+    changed = true;
+    return false;
+  });
+  return changed;
 }
 
 export function createSession(api: typeof chrome, storage: Storage) {
@@ -46,9 +89,20 @@ export function createSession(api: typeof chrome, storage: Storage) {
     if (!rec) return;
     const job = await get(jobKey(rec.owner));
     if (!job || job.run !== rec.run) return store.remove(key);
+    const state = await active(job);
     job[outcome]++;
     if (outcome === 'missed') {
-      job.records.unshift({ title: rec.title, url: rec.url });
+      const check =
+        state && rec.unreadIndex !== undefined
+          ? {
+              page: state.page,
+              selected: state.selected,
+              signature: state.signature,
+              route: state.route,
+              index: rec.unreadIndex,
+            }
+          : undefined;
+      job.records.unshift({ title: rec.title, url: rec.url, check });
       if (job.records.length > 20) job.records.pop();
     } else if (job.outcomes) {
       if (liked) job.outcomes.likes++;
@@ -56,7 +110,6 @@ export function createSession(api: typeof chrome, storage: Storage) {
     }
     await store.set({ [jobKey(rec.owner)]: job, [key]: null });
     try {
-      const state = await active(job);
       if (state) await write(job, state);
     } finally {
       await store.remove(key);

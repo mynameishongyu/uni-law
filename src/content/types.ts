@@ -1,5 +1,6 @@
 import type { List, Snapshot } from '@/content/pages/list';
 import type { CheckpointResult } from '@/protocol';
+import type { Retry } from '@/task/retry';
 import type { TaskData } from '@/task/state';
 import type { createRecovery } from './recovery';
 import type { Runtime } from './runtime';
@@ -14,10 +15,23 @@ export type Task = TaskData & {
 
   expanding?: string;
   expandAt?: number;
+  trace?: { at: number; text: string }[];
+  lastTick?: number;
+  tickGap?: number;
+  readQueries?: number;
+  articleRetry?: Retry;
+  failedInRow?: number;
+  expirePending?: number;
+  deferReads?: boolean;
+  listChange?: { signature: string; since: number; stable: number };
+  reloadRequested?: boolean;
+  navigationRetries?: number;
+  verification?: string;
   advanceRecovered?: boolean;
   uncertain?: string;
   saveMessage?: string;
-  retrySaveAt?: number;
+  saveRetry?: Retry;
+  connectionRetry?: Retry;
   savedStamp?: string;
   saving?: Promise<CheckpointResult> | null;
   driveAfterSave?: boolean;

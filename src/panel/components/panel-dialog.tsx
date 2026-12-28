@@ -8,8 +8,8 @@ import {
   DialogPortal,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import type { PanelActions } from '@/panel/app';
 import type { Connection } from '@/panel/view-model';
-import type { HistoryRequest } from '@/protocol';
 import { cn } from '@/utils/cn';
 import { PanelDialogHeader } from './dialog-header';
 import { HistoryContent } from './history';
@@ -41,11 +41,11 @@ export function PanelDialogTriggers({ connection }: { connection: Connection }) 
 type PanelDialogProps = {
   container: HTMLElement;
   version: string;
-  request: HistoryRequest;
+  actions: PanelActions;
   children: ReactNode;
 };
 
-export function PanelDialog({ container, version, request, children }: PanelDialogProps) {
+export function PanelDialog({ container, version, actions, children }: PanelDialogProps) {
   const back = useRef<HTMLButtonElement>(null);
   const trigger = useRef<HTMLElement>(null);
   const [revision, setRevision] = useState(0);
@@ -62,7 +62,6 @@ export function PanelDialog({ container, version, request, children }: PanelDial
           {children}
           <DialogContent
             initialFocus={back}
-            showCloseButton={false}
             finalFocus={trigger}
             className={cn(
               'max-h-[88dvh] w-[min(390px,92vw)] max-w-none gap-2 pt-[21px] pb-3 max-[395px]:px-4 max-[395px]:pt-4 sm:max-w-none data-[nested-dialog-open]:invisible',
@@ -77,7 +76,7 @@ export function PanelDialog({ container, version, request, children }: PanelDial
                 </DialogDescription>
               </>
             )}
-            {payload === 'history' && <HistoryContent key={revision} request={request} back={back} />}
+            {payload === 'history' && <HistoryContent key={revision} actions={actions} back={back} />}
           </DialogContent>
         </DialogPortal>
       )}

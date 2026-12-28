@@ -1,7 +1,8 @@
+import { articleHeader, resolveArticle } from '@/content/capture';
 import type { Runtime } from '@/content/runtime';
+import { platform } from '@/platform';
 export function createList(runtime: Runtime) {
   const { text, visible, compact, shown, spinning, disabled, signal } = runtime;
-  const header = '.publicity-more-right-cart-list-header';
 
   const read = (h: HTMLElement) =>
     /(^|\s)已读$/.test(text(h)) || [...h.children].some(c => text(c) === '已读' && visible(c));
@@ -50,7 +51,7 @@ export function createList(runtime: Runtime) {
     const index = entries.findIndex(e => e.key === current);
     const crumbs = shown('.ant-breadcrumb-link').map(text);
     const hidden = groups.find(g => g.expand && crumbs.includes(g.section));
-    return { groups, current: entries[index], next: entries[index + 1], hidden };
+    return { groups, entries, current: entries[index], next: entries[index + 1], hidden };
   }
   function inMenu(el: Element) {
     return el?.closest?.(`${card} ${item}`);
@@ -65,7 +66,7 @@ export function createList(runtime: Runtime) {
   const rows = new WeakMap<HTMLElement, number>();
   let sequence = 0;
   function snapshot() {
-    const list = shown(header),
+    const list = shown(articleHeader),
       bars = shown('.ant-pagination');
     if (list[0] && !rows.has(list[0])) rows.set(list[0], ++sequence);
     const bar = bars.length === 1 ? (bars[0] ?? null) : null;
@@ -73,16 +74,25 @@ export function createList(runtime: Runtime) {
     const arrow = bar?.querySelector<HTMLElement>('.ant-pagination-next');
     const column = shown('.ant-breadcrumb').map(text).join('|');
     const titles = list.map(name);
+    const links = list.map(h => h.querySelector<HTMLAnchorElement>('a[href]')?.href || '');
+    // 只有站内详情的唯一编号能替代完整链接。标题和顺序仍需逐项一致。
+    const pageIds = links.map(href => (URL.canParse(href) ? platform.detailId(new URL(href)) : ''));
     const signature = JSON.stringify(
-      list.map((h, i) => [titles[i], h.querySelector<HTMLAnchorElement>('a[href]')?.href || ''])
+      links.map((href, i) => {
+        const id = pageIds[i];
+        return [titles[i], id ? { articleId: id } : href];
+      })
     );
+    const legacySignature = () => JSON.stringify(links.map((href, i) => [titles[i], href]));
     const readFlags = list.map(read);
     const selection = selectedColumn();
     const noArticles = list.length === 0 && empty();
+    const loading = spinning();
     const valid =
-      /^[1-9]\d*$/.test(page) && (list.length > 0 || noArticles) && titles.every(Boolean) && !spinning();
+      /^[1-9]\d*$/.test(page) && (list.length > 0 || noArticles) && titles.every(Boolean) && !loading;
     return {
       list,
+      pageIds,
       firstRow: list[0] && rows.get(list[0]),
       bar,
       page,
@@ -92,6 +102,8 @@ export function createList(runtime: Runtime) {
       columnLabel: selection?.label || '',
       empty: noArticles,
       signature,
+      legacySignature,
+      loading,
       valid,
       readFlags,
       count: readFlags.filter(Boolean).length,
@@ -133,7 +145,10 @@ export function createList(runtime: Runtime) {
   }
 
   function queryButton() {
-    return shown('button#btn1').find(b => compact(b) === '查询' && !disabled(b));
+    const buttons = shown('button#btn1').filter(
+      b => compact(b) === '查询' && !disabled(b) && !b.classList.contains('ant-btn-loading')
+    );
+    return buttons.length === 1 ? buttons[0] : undefined;
   }
 
   function matchesBreadcrumb(section: string, label: string) {
@@ -141,29 +156,7 @@ export function createList(runtime: Runtime) {
     return !crumbs.length || (crumbs.includes(section) && crumbs.includes(label));
   }
 
-  function getTarget(h: HTMLElement) {
-    if (signal?.aborted) return Promise.resolve(null);
-    const attr = 'data-uni-law-destination';
-    return new Promise<string | null>(resolve => {
-      const done = () => finish(false);
-      const cancel = () => finish(true);
-      const timeout = setTimeout(cancel, 1400);
-      function finish(cancelled: boolean) {
-        clearTimeout(timeout);
-        signal?.removeEventListener('abort', cancel);
-        h.removeEventListener('uni-law:resolved', done);
-        if (cancelled) h.dispatchEvent(new Event('uni-law:cancel'));
-        const url = cancelled ? null : h.getAttribute(attr);
-        h.removeAttribute(attr);
-        resolve(url);
-      }
-      h.removeAttribute(attr);
-      signal?.addEventListener('abort', cancel, { once: true });
-      h.addEventListener('uni-law:resolved', done);
-      h.dispatchEvent(new Event('uni-law:resolve', { bubbles: true }));
-    });
-  }
-
+  const getTarget = (h: HTMLElement) => resolveArticle(h, signal);
   return { name, snapshot, menu, inMenu, gotoPage, getTarget, queryButton, matchesBreadcrumb };
 }
 

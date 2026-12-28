@@ -1,5 +1,5 @@
 import { TimeoutError } from 'p-timeout';
-import type { Session } from '@/background/session';
+import { ownsJob, type Session } from '@/background/session';
 import type { Storage } from '@/background/storage';
 import { platform } from '@/platform';
 import { type Command, type Sender, sendToPage } from '@/protocol';
@@ -17,8 +17,21 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
       return true;
     }
     if (!inApp(url) || url.hash.split('?')[0] !== POINTS) return false;
-    await put(key, { id: sender.tab.id, document: sender.documentId });
+    const previous = await get(key);
+    await put(key, {
+      id: sender.tab.id,
+      document: sender.documentId,
+      ...(previous?.replaced !== undefined ? { replaced: previous.replaced } : {}),
+    });
     return true;
+  }
+
+  async function replaceSource(from: number, to: number) {
+    const original = await get(pointsKey(from));
+    if (!original || (await get(pointsKey(to)))) return;
+    // 只有浏览器报告回收替换时继承原页标识，仍需校验账号和日期。
+    await put(pointsKey(to), { id: to, document: original.document, replaced: from });
+    await store.remove(pointsKey(from));
   }
 
   async function verifySource(id: number) {
@@ -40,8 +53,11 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
   }
 
   async function reconnect(id: number, windowId: number) {
-    const tab = await api.tabs.get(id).catch(() => undefined);
-    if (!tab) return { error: '未找到原积分页，请打开“我的积分”后继续。' };
+    const tab = await api.tabs.get(id).catch(error => {
+      if (!/No tab|Invalid tab ID/i.test(String(error))) throw error;
+      return undefined;
+    });
+    if (!tab) return { error: '未找到原积分页，请打开“我的积分”后继续。', retry: 'reopen' as const };
     if (tab.windowId !== windowId) return { error: '请将“我的积分”移回当前窗口后继续。' };
     if (tab.status === 'complete' && !tab.discarded) {
       const connected = await sendToPage(
@@ -75,8 +91,7 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
       (job?.scoring !== 'target' && job?.scoring !== 'track') ||
       job.ending ||
       job.route !== (await platform.fingerprint(sender.url)) ||
-      job.run !== msg.run ||
-      job.document !== sender.documentId ||
+      !ownsJob(job, sender, msg.run) ||
       (await gate(id, job, true)) !== 'running'
     )
       return false;
@@ -102,12 +117,24 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
     }
     if (sources.length > 1) return { error: '同一窗口有多个积分页，请只保留本次使用的一个，再继续。' };
 
-    if (msg.opening && msg.opening !== source.id) return { error: '积分页已变化，请核对后继续。' };
-    if (msg.tabId && msg.tabId !== source.id) return { error: '积分页已更换，请核对账号和日期，再继续。' };
+    if (msg.opening && msg.opening !== source.id && msg.opening !== source.replaced)
+      return { error: '积分页已变化，请核对后继续。' };
+    if (msg.tabId && msg.tabId !== source.id && msg.tabId !== source.replaced)
+      return { error: '积分页已更换，请核对账号和日期，再继续。' };
     if (source.discarded) {
       if (!msg.reloading) await api.tabs.reload(source.id);
       return { waiting: true, opening: source.id, reloading: true };
     }
+    const replaced = async () => {
+      const tab = await api.tabs.get(source.id).catch(() => undefined);
+      return (
+        !tab ||
+        tab.windowId !== windowId ||
+        tab.discarded ||
+        tab.status === 'loading' ||
+        (await get(pointsKey(source.id)))?.document !== source.document
+      );
+    };
     try {
       const result = await sendToPage(
         api,
@@ -115,14 +142,25 @@ export function createScoreTabs(api: typeof chrome, storage: Storage, session: S
         { kind: 'query-points', range: msg.range, scope: job.scope },
         { documentId: source.document }
       );
+      // 查询不占用后台写队列。用户刷新时，旧文档结果可能晚于新文档的注册消息。
+      if (await replaced()) return reconnect(source.id, windowId);
+      const current = await get(jobKey(id));
+      if (
+        current?.document !== job.document ||
+        current.run !== job.run ||
+        current.ending ||
+        current.route !== job.route
+      )
+        return false;
       if ('waiting' in result) return { waiting: true, opening: source.id, reason: result.reason };
-      if ('error' in result) return { error: result.error };
+      if ('error' in result) return result;
       if (result) return { date: result.date, total: result.total, range: result.range, tabId: source.id };
     } catch (error) {
-      if (error instanceof TimeoutError) return { error: '积分页响应超时，请检查查询结果后继续。' };
+      if (error instanceof TimeoutError && !(await replaced()))
+        return { error: '积分页响应超时，请检查查询结果后继续。', retry: 'query' as const };
     }
     return reconnect(source.id, windowId);
   }
 
-  return { scoreSource, readScore, verifySource };
+  return { scoreSource, readScore, verifySource, replaceSource };
 }
