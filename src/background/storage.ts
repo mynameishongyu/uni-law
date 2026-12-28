@@ -10,6 +10,19 @@ import { createDatabase } from './database';
 
 type TaskKey = Pick<Job, 'scope' | 'run'>;
 
+function updateHistory(run: string, row: HistoryRow, previous?: HistoryRow): HistoryRow {
+  const { at, page, reason } = row;
+  const status =
+    row.status === '已暂停' ? (row.pauseKind === 'manual' ? '手动暂停' : '自动暂停') : row.status;
+  const events = [...(previous?.events ?? []), { at, page, status, reason }].slice(-32);
+  // 继续时的普通检查点不能冲掉上次暂停的现场。
+  const diagnostic =
+    row.status === '运行中' && previous?.diagnostic
+      ? previous.diagnostic
+      : (row.diagnostic ?? previous?.diagnostic);
+  return { ...row, run, events, diagnostic };
+}
+
 export function createStorage(store: typeof chrome.storage.session, db = createDatabase()) {
   const jobKey = (id: number) => `job:${id}` as const;
   const childKey = (id: number) => `child:${id}` as const;
@@ -54,6 +67,12 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
     return (await db.progress.where('[scope+state.route]').equals([scope, route]).first())?.state;
   }
 
+  async function progressFor(scope: string) {
+    if (temporary(scope))
+      return (await entries(`progress:${scope}:`)).flatMap(([, state]) => (state ? [state] : []));
+    return (await db.progress.where('scope').equals(scope).toArray()).map(row => row.state);
+  }
+
   const history = (scope: string) => db.history.where('scope').equals(scope).reverse();
 
   async function readHistory(scope: string): Promise<HistoryRow[]> {
@@ -77,7 +96,15 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
     if (temporary(scope)) {
       const update: StorageRecords = {};
       update[activeKey(job)] = terminal ? null : state;
-      if (row) update[historyKey(scope)] = [row, ...(await readHistory(scope))].slice(0, historyLimit);
+      if (row) {
+        const rows = await readHistory(scope);
+        const latest = updateHistory(
+          run,
+          row,
+          rows.find(item => item.run === run)
+        );
+        update[historyKey(scope)] = [latest, ...rows.filter(item => item.run !== run)].slice(0, historyLimit);
+      }
       try {
         await store.set(update);
       } catch (error) {
@@ -97,7 +124,10 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
       await db.transaction('rw', db.progress, db.history, async () => {
         if (terminal) await db.progress.delete([scope, run]);
         else await db.progress.put({ scope, state });
-        await db.history.add({ scope, row });
+        // 和进度在同一事务中更新。重新排到队首，失败时保留上一条记录。
+        const previous = await db.history.where('[scope+row.run]').equals([scope, run]).first();
+        if (previous?.id !== undefined) await db.history.delete(previous.id);
+        await db.history.add({ scope, row: updateHistory(run, row, previous?.row) });
         await history(scope).offset(historyLimit).delete();
       });
     } catch (error) {
@@ -124,6 +154,7 @@ export function createStorage(store: typeof chrome.storage.session, db = createD
     historyKey,
     active,
     findProgress,
+    progressFor,
     write,
     readHistory,
     clearHistory,

@@ -1,6 +1,6 @@
 import type { Session } from '@/background/session';
 import type { Storage } from '@/background/storage';
-import { platform } from '@/platform';
+import { accountScope, platform, tabScope } from '@/platform';
 import { type Command, type Sender, sendToPage } from '@/protocol';
 import type { Child } from '@/types/storage';
 
@@ -20,11 +20,47 @@ export function createDetailCommand(api: typeof chrome, storage: Storage, sessio
     );
   }
 
-  async function detailCommand(msg: Command<'release' | 'claim' | 'close' | 'check'>, sender: Sender) {
+  async function observeManual(sender: Sender, account: string) {
+    const { openerTabId, windowId } = sender.tab;
+    const article = detailId(new URL(sender.url));
+    if (!article) return;
+    const scope = account
+      ? await accountScope(account)
+      : openerTabId === undefined
+        ? null
+        : tabScope(openerTabId);
+    if (!scope) return;
+    // 连续手动开页时，浏览器可能把上一张详情页作为来源。有明确列表来源则限定该任务，
+    // 否则仅接受同账号、同窗口中唯一匹配的未确认文章。匿名任务始终依赖原列表来源。
+    const jobs = await storage.entries('job:');
+    const opener = openerTabId === undefined ? undefined : jobKey(openerTabId);
+    const fromList = jobs.some(([key]) => key === opener);
+    const matches = [];
+    for (const [key, job] of jobs) {
+      if (job.ending || job.windowId !== windowId || job.scope !== scope) continue;
+      if (fromList && key !== opener) continue;
+      for (const record of job.records) {
+        if (record.check && detailId(new URL(record.url)) === article)
+          matches.push({ key, job, check: record.check });
+      }
+    }
+    const match = matches[0];
+    if (matches.length !== 1 || !match || match.check.reopened) return;
+    match.check.reopened = true;
+    await storage.store.set({ [match.key]: match.job });
+  }
+
+  async function detailCommand(
+    msg: Command<'manual-detail' | 'release' | 'claim' | 'close' | 'check'>,
+    sender: Sender
+  ) {
     const id = sender.tab.id,
       key = childKey(id),
       rec = await get(key);
-    if (!rec) return false;
+    // 手动打开的标签页只提供重开证据，始终拒绝认领、点赞和关闭。
+    if (!rec && (msg.kind === 'manual-detail' || msg.kind === 'claim'))
+      await observeManual(sender, msg.account);
+    if (!rec || msg.kind === 'manual-detail') return false;
     if (
       rec.url !== sender.url ||
       !detailId(new URL(sender.url)) ||
@@ -45,7 +81,7 @@ export function createDetailCommand(api: typeof chrome, storage: Storage, sessio
     }
     if (job.scope.startsWith('account:')) {
       if (!msg.account) return msg.kind === 'claim' ? 'waiting' : 'paused';
-      if (`account:${await platform.fingerprint(msg.account)}` !== job.scope) {
+      if ((await accountScope(msg.account)) !== job.scope) {
         await settle(id, 'missed');
         return false;
       }

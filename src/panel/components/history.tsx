@@ -1,4 +1,4 @@
-import { Trash2 } from 'lucide-react';
+import { Copy, Trash2 } from 'lucide-react';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import {
   AlertDialog,
@@ -12,13 +12,15 @@ import {
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { DialogDescription } from '@/components/ui/dialog';
+import type { PanelActions } from '@/panel/app';
 import { PanelDialogHeader } from '@/panel/components/dialog-header';
 import { historyView } from '@/panel/view-model';
-import type { HistoryData, HistoryRequest } from '@/protocol';
+import type { HistoryData } from '@/protocol';
 import { type HistoryRow, historyLimit } from '@/types/storage';
 
 function HistoryItem({ row, now }: { row: HistoryRow; now: Date }) {
   const { position, status, time, outcomes, note } = historyView(row, now);
+
   return (
     <li className="pt-3.5 pb-[15px] text-xs leading-5 text-muted-foreground tabular-nums">
       <div className="flex items-center gap-2 max-[395px]:gap-1.5 max-[345px]:flex-wrap">
@@ -67,11 +69,59 @@ function HistoryItem({ row, now }: { row: HistoryRow; now: Date }) {
   );
 }
 
+function CopyLog({ read }: { read: PanelActions['diagnosticLog'] }) {
+  const [label, setLabel] = useState('复制诊断日志');
+  const [fallback, setFallback] = useState('');
+
+  async function copy() {
+    setFallback('');
+    const log = await read();
+    if (!log) return setLabel('暂无诊断日志');
+    try {
+      await navigator.clipboard.writeText(log);
+      setLabel('已复制');
+    } catch {
+      setLabel('请手动复制');
+      setFallback(log);
+    }
+  }
+
+  return (
+    <>
+      <div className="flex items-center justify-between gap-1">
+        <DialogDescription className="text-xs leading-[18px] max-[345px]:text-[11px]">
+          仅保留最近{historyLimit}条记录
+        </DialogDescription>
+        <Button
+          variant="ghost"
+          size="xs"
+          className="-mr-2"
+          onClick={copy}
+          onBlur={() => setLabel('复制诊断日志')}
+          title="复制当前或最近一次任务的状态变化，不包含账号、文章标题和链接"
+        >
+          <Copy />
+          <span aria-live="polite">{label}</span>
+        </Button>
+      </div>
+      {fallback && (
+        <textarea
+          aria-label="诊断日志"
+          className="h-24 w-full rounded-md border p-2 text-xs"
+          readOnly
+          value={fallback}
+          onFocus={event => event.currentTarget.select()}
+        />
+      )}
+    </>
+  );
+}
+
 export function HistoryContent({
-  request,
+  actions: { historyRequest: request, diagnosticLog },
   back,
 }: {
-  request: HistoryRequest;
+  actions: PanelActions;
   back: RefObject<HTMLButtonElement | null>;
 }) {
   const cancel = useRef<HTMLButtonElement>(null);
@@ -137,9 +187,9 @@ export function HistoryContent({
           </AlertDialog>
         )}
       </PanelDialogHeader>
-      <DialogDescription className="text-xs leading-[18px] text-balance max-[345px]:text-[11px]">
-        仅保留最近{historyLimit}条记录
-      </DialogDescription>
+      <div>
+        <CopyLog key={data?.rows.length} read={diagnosticLog} />
+      </div>
       <div className="min-h-0 min-w-0 overflow-auto overscroll-contain border-t">
         <p role="status" className="py-6 text-center text-muted-foreground empty:hidden">
           {message}

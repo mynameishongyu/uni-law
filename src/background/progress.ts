@@ -1,11 +1,11 @@
 import { safeParse } from 'valibot';
-import { platform } from '@/platform';
+import { accountScope, platform, tabScope } from '@/platform';
 import type { CheckpointResult, Command, ConnectionResult, Sender } from '@/protocol';
 import { goals } from '@/task/goals';
-import { confirmReads } from '@/task/receipts';
+import { skippedCount, unresolvedReads } from '@/task/receipts';
 import { archiveVersion, type Ending, savedSchema } from '@/types/archive';
 import type { HistoryRow, Job, ProgressSnapshot, SavedProgress } from '@/types/storage';
-import { jobStats, type Session } from './session';
+import { applyReads, jobStats, ownsJob, type Session } from './session';
 import type { Storage } from './storage';
 
 function restoredJob(scope: string, sender: Sender, saved: SavedProgress, pending = 0, warm?: Job): Job {
@@ -71,33 +71,63 @@ export function createProgress(storage: Storage, session: Session) {
     if (saved && saved.run !== job.run) return '此列表有未结束的进度，请先在原列表恢复或停止任务。';
   }
 
-  async function register(id: number, job: Job, state: ProgressSnapshot) {
+  async function register(id: number, job: Job, state: ProgressSnapshot, url: string) {
     // 所有写入已串行化。先登记归属，避免会话写入失败后留下可自动恢复的任务。
     await put(jobKey(id), job);
     let saved = false;
     try {
-      saved = !!(await save(job, state, true));
+      saved = !!(await save(id, job, state, url, true));
       return saved;
     } finally {
       if (!saved) await store.remove(jobKey(id));
     }
   }
 
-  async function save(job: Job, data: ProgressSnapshot, initial = false) {
+  async function save(id: number, job: Job, data: ProgressSnapshot, url: string, initial = false) {
     const previous = initial ? null : await active(job);
     if ((!initial || data.restoring) && !previous) return false;
+    const { hash, search } = new URL(url);
     const next = {
       ...data,
       version: archiveVersion,
       run: job.run,
       route: job.route,
+      entry: !search && platform.isEntryHash(hash) ? { hash, at: Date.now() } : undefined,
       signature: data.restoring && previous ? previous.signature : await fingerprint(data.signature),
       seen: previous?.seen || [],
       confirmed: job.confirmed,
       missed: job.missed,
     };
-    const paused = next.mode === 'paused' && previous?.mode !== 'paused';
-    const result = await write(job, next, paused ? historyRow(job, next, '已暂停', next.reason) : undefined);
+    // 换页或重排前把旧页未到账的回执按文章编号移出行号队列。
+    const outcomes = job.outcomes;
+    const moved =
+      previous &&
+      !data.restoring &&
+      (previous.signature !== next.signature ||
+        previous.page !== next.page ||
+        previous.route !== next.route ||
+        previous.selected !== next.selected);
+    const defer = moved && outcomes?.pendingReads.length;
+    if (defer && outcomes) {
+      job.outcomes = {
+        ...outcomes,
+        pendingReads: [],
+        deferred: [
+          ...(outcomes.deferred ?? []),
+          ...outcomes.pendingReads.map(i => previous?.pageIds?.[i] ?? ''),
+        ],
+      };
+    }
+    let row: HistoryRow | undefined;
+    if (next.mode === 'paused' && previous?.mode !== 'paused')
+      row = historyRow(job, next, '已暂停', next.reason);
+    else if (next.mode === 'running' && previous?.mode === 'paused')
+      row = historyRow(job, next, '运行中', '继续任务');
+    else if (next.mode === 'running' && previous?.restoring && !next.restoring)
+      row = historyRow(job, next, '运行中', '已恢复原列表');
+    // 先解除原行号的关联。会话写入失败时保持原页，可在下次保存时重试。
+    if (defer && previous?.route === job.route) await put(jobKey(id), job);
+    const result = await write(job, next, row);
     return result ?? true;
   }
 
@@ -111,26 +141,26 @@ export function createProgress(storage: Storage, session: Session) {
     if (job.scoring !== goals.scoring(state.goal)) return false;
     const route = await fingerprint(url);
     if (job.route === route) {
-      if (state.mode !== 'paused' || state.size !== readFlags?.length) return save(job, state);
-      const outcomes = confirmReads(job.outcomes, readFlags);
-      if (outcomes !== job.outcomes) {
-        job.outcomes = outcomes;
+      if (state.mode !== 'paused' || state.size !== readFlags?.length) return save(id, job, state, url);
+      const saved = await active(job);
+      if (saved && applyReads(job, readFlags, saved)) {
         await put(jobKey(id), job);
       }
       const stats = jobStats(job, (await children(id)).length);
-      const result = await save(job, state);
+      const result = await save(id, job, state, url);
       return result && { ...(result === true ? {} : result), stats };
     }
     const blocked = await destination(id, job, route);
     if (blocked) {
       const previous = await active(job);
       if (!previous) return false;
-      const row = previous.mode === 'paused' ? undefined : historyRow(job, previous, '已暂停', blocked);
-      await write(job, { ...previous, mode: 'paused', reason: blocked }, row);
+      const paused = { ...previous, mode: 'paused' as const, reason: blocked, diagnostic: state.diagnostic };
+      const row = previous.mode === 'paused' ? undefined : historyRow(job, paused, '已暂停', blocked);
+      await write(job, paused, row);
       return { blocked };
     }
     const moved = { ...job, route };
-    const result = await save(moved, state);
+    const result = await save(id, moved, state, url);
     if (result) await put(jobKey(id), moved);
     return result;
   }
@@ -149,16 +179,19 @@ export function createProgress(storage: Storage, session: Session) {
 
   function historyRow(job: Job, state: SavedProgress, status: string, reason: string): HistoryRow {
     const { outcomes } = job;
+    const unverifiedReads = unresolvedReads(outcomes);
     return {
       at: (status === '中断' && state.interruptedAt) || Date.now(),
       page: state.page,
       column: state.place?.label || state.columnLabel || state.column,
       status,
       reason,
+      diagnostic: state.diagnostic,
       ...(status === '已暂停' ? { pauseKind: state.pauseKind ?? ('auto' as const) } : {}),
       confirmed: job.confirmed,
-      missed: job.missed,
-      ...(outcomes?.pendingReads.length ? { unverifiedReads: outcomes.pendingReads.length } : {}),
+      missed: job.missed + skippedCount(state),
+      ...(state.skippedColumns ? { skippedColumns: state.skippedColumns } : {}),
+      ...(unverifiedReads ? { unverifiedReads } : {}),
       outcomes: outcomes && { reads: outcomes.reads, likes: outcomes.likes, points: goals.gain(state.goal) },
     };
   }
@@ -175,7 +208,7 @@ export function createProgress(storage: Storage, session: Session) {
       state.reason = '已识别账号，临时任务已暂停。';
     }
     state.interruptedAt ??= Date.now();
-    await write(job, state);
+    await write(job, state, pauseTemporary ? historyRow(job, state, '已暂停', state.reason) : undefined);
   }
 
   async function release(id: number) {
@@ -200,26 +233,30 @@ export function createProgress(storage: Storage, session: Session) {
       if (blocked || !saved.success || saved.output.route !== route) return false;
       job = restoredJob(owner.scope, sender, saved.output);
     }
-    if (job.document !== sender.documentId || job.run !== msg.run) return false;
+    if (!ownsJob(job, sender, msg.run)) return false;
     if (msg.kind === 'prepare-end') return prepareEnd(id, job, msg);
     await end(job, job.ending ?? msg);
     await stop(id);
     return true;
   }
 
-  async function prepareEnd(id: number, job: Job, { reason, status, finalTotal, readFlags }: Ending) {
+  async function prepareEnd(
+    id: number,
+    job: Job,
+    { reason, diagnostic, status, finalTotal, readFlags }: Ending
+  ) {
     // 先锁住当前会话，再标记持久化进度。即使归档消息丢失，重连也只会收尾。
-    const ending = job.ending ?? { reason, status, finalTotal, readFlags };
+    const ending = job.ending ?? { reason, diagnostic, status, finalTotal, readFlags };
     await put(jobKey(id), { ...job, ending });
     const state = await active(job);
     if (state && !state.ending) await write(job, { ...state, ending });
     return true;
   }
 
-  async function end(job: Job, { status, reason, finalTotal, readFlags }: Ending) {
+  async function end(job: Job, { status, reason, diagnostic, finalTotal, readFlags }: Ending) {
     const state = await active(job);
     if (!state) return;
-    if (state.size === readFlags?.length) job.outcomes = confirmReads(job.outcomes, readFlags);
+    if (readFlags) applyReads(job, readFlags, state);
     // 达标时直接结束任务，不会再有下一次进度保存。首次查询即达标时，起始分即当前分。
     const { goal } = state;
     if (
@@ -232,6 +269,7 @@ export function createProgress(storage: Storage, session: Session) {
       goal.total = finalTotal;
     }
     job.missed = state.seen.length - job.confirmed;
+    state.diagnostic = diagnostic;
     const row = historyRow(job, state, status || '已停止', reason || '任务已停止。');
     await write(job, state, row, true);
   }
@@ -253,20 +291,60 @@ export function createProgress(storage: Storage, session: Session) {
     return { scope, rows: await readHistory(scope) };
   }
 
+  // Chromium 回收页面时有时会替换标签编号。仅迁移原任务及其在途文章的归属。
+  async function replaceDiscarded(from: number, to: number, tab: chrome.tabs.Tab) {
+    const job = await get(jobKey(from));
+    if (!job || job.ending || job.navigating || job.windowId !== tab.windowId || (await get(jobKey(to))))
+      return;
+    if (tab.url && (await fingerprint(tab.url)) !== job.route) return;
+    const oldScope = tabScope(from);
+    const scope = job.scope === oldScope ? tabScope(to) : job.scope;
+    const changes: Record<string, unknown> = { [jobKey(to)]: { ...job, scope } };
+    const obsolete = [jobKey(from), clientKey(from)] as string[];
+    if (scope !== job.scope) {
+      const keys = [...(await storage.keys(`progress:${oldScope}:`)), historyKey(oldScope)];
+      for (const [key, value] of Object.entries(await store.get(keys))) {
+        changes[key.replace(oldScope, scope)] = value;
+        obsolete.push(key);
+      }
+    }
+    for (const [key, child] of await children(from)) {
+      if (child.run === job.run) changes[key] = { ...child, owner: to };
+    }
+    await store.set(changes);
+    await store.remove(obsolete);
+    await interrupted(to);
+  }
+
   async function disconnect(id: number) {
     try {
       if (await get(jobKey(id))) await release(id);
     } finally {
       // 账号可能已变更，临时记录始终由原标签页关闭事件清理。
-      const scope = `tab:${id}`;
+      const scope = tabScope(id);
       const keys = await storage.keys(`progress:${scope}:`);
       await store.remove([clientKey(id), storage.pointsKey(id), historyKey(scope), ...keys]);
     }
   }
 
+  const scopeOf = async (account: string, id: number) => (account ? accountScope(account) : tabScope(id));
+
+  async function listEntry(account: string, sender: Sender) {
+    const scope = await scopeOf(account, sender.tab.id);
+    const states = await storage.progressFor(scope);
+    let latest: SavedProgress['entry'];
+    for (const state of states) {
+      if (!state.entry || state.ending || (latest && state.entry.at <= latest.at)) continue;
+      if (!platform.isEntryHash(state.entry.hash) || !safeParse(savedSchema, state).success) continue;
+      const url = new URL(state.entry.hash, new URL('.', sender.url));
+      if ((await fingerprint(url.href)) === state.route) latest = state.entry;
+    }
+    return latest?.hash ?? platform.defaultList;
+  }
+
   async function connect(msg: Command<'connect'>, sender: Sender): Promise<ConnectionResult> {
     const { id, windowId } = sender.tab;
-    const scope = msg.account ? `account:${await fingerprint(msg.account)}` : `tab:${id}`;
+    const scope = await scopeOf(msg.account, id);
     const route = await fingerprint(sender.url);
     let old = await get(jobKey(id));
     if (old?.ending) {
@@ -309,8 +387,16 @@ export function createProgress(storage: Storage, session: Session) {
     }
     const cause = msg.discarded ? '浏览器回收了列表标签页' : warm ? '列表页面重新加载' : '重新打开列表';
     await put(jobKey(id), job);
-    const row =
+    let row =
       saved.mode === 'running' ? historyRow(job, saved, '中断', `${cause}，已载入保存的进度。`) : undefined;
+    // 引导按钮只进入列表，普通重载仍按原规则恢复运行中的任务。
+    if (msg.fromGuide && saved.mode === 'running') {
+      saved.mode = 'paused';
+      saved.pauseKind = 'auto';
+      saved.reason = '已找到未完成的任务，确认后可继续。';
+      row = historyRow(job, saved, '已暂停', saved.reason);
+      delete saved.runningSince;
+    }
     if (!warm) delete saved.runningSince;
     delete saved.interruptedAt;
     await write(job, saved, row);
@@ -318,6 +404,7 @@ export function createProgress(storage: Storage, session: Session) {
   }
 
   return {
+    listEntry,
     register,
     checkpoint,
     reserve,
@@ -326,6 +413,7 @@ export function createProgress(storage: Storage, session: Session) {
     connect,
     client,
     history,
+    replaceDiscarded,
     disconnect,
     destination,
   };

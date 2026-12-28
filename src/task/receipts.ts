@@ -1,5 +1,5 @@
 import type { Reply, Stats } from '@/protocol';
-import type { Outcomes } from '@/types/archive';
+import type { Outcomes, ProgressSnapshot } from '@/types/archive';
 import { goals } from './goals';
 import type { TaskData } from './state';
 
@@ -9,6 +9,14 @@ export function confirmReads(outcomes: Outcomes | undefined, flags?: boolean[]) 
   const pendingReads = outcomes.pendingReads.filter(index => flags[index] !== true);
   const added = outcomes.pendingReads.length - pendingReads.length;
   return added ? { ...outcomes, pendingReads, reads: outcomes.reads + added } : outcomes;
+}
+
+export function skippedCount(task: Pick<ProgressSnapshot, 'skipped' | 'missingIds'>) {
+  return (task.skipped ?? 0) + (task.missingIds?.length ?? 0);
+}
+
+export function unresolvedReads(outcomes?: Outcomes) {
+  return (outcomes?.pendingReads.length ?? 0) + (outcomes?.deferred?.length ?? 0);
 }
 
 type ReceiptState = Pick<TaskData, 'seen' | 'goal' | 'stats' | 'lastProgress'> & {
@@ -29,6 +37,7 @@ export function mergeReceipts(task: ReceiptState, stats: Reply<'status'>, now: n
       goal = { ...goal, check: 'article', after: 0 };
   }
   return {
+    settled,
     seen,
     stats,
     goal,

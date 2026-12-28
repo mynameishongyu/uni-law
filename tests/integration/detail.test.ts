@@ -111,3 +111,73 @@ test.each(['claim', 'check', 'close'])('等待 %s 时用户接管，迟到的回
   expect(click).not.toHaveBeenCalled();
   expect(detail.confirmClose(url)).toBe(false);
 });
+
+test('用户前台打开的文章只通知重开，切到后台后也不接管', async () => {
+  const { detail, request, click, tick } = detailPage();
+  vi.stubGlobal('document', { hidden: false });
+  detail.enter();
+  vi.stubGlobal('document', { hidden: true });
+  await tick(5000);
+  detail.leave();
+  expect(request.mock.calls).toEqual([['manual-detail', { account: 'sample' }]]);
+  expect(click).not.toHaveBeenCalled();
+});
+
+test.each([false, true])('手动重开的详情页账号延后加载时补发一次匹配请求，后台 %s', async hidden => {
+  const { detail, account, request, click, tick } = detailPage();
+  vi.stubGlobal('document', { hidden });
+  account.mockReturnValue('');
+  request.mockResolvedValue(false);
+  detail.enter();
+  await tick();
+  account.mockReturnValue('sample');
+  await tick();
+  await tick(3000);
+  expect(request.mock.calls).toEqual([
+    [hidden ? 'claim' : 'manual-detail', { account: '' }],
+    ['manual-detail', { account: 'sample' }],
+  ]);
+  expect(click).not.toHaveBeenCalled();
+});
+
+test.each(['切换文章', '等待超时'])('手动重开后%s，迟到的账号不再用于关联', async action => {
+  const { detail, account, request, tick } = detailPage();
+  vi.stubGlobal('document', { hidden: false });
+  account.mockReturnValue('');
+  detail.enter();
+  if (action === '切换文章') location.hash += '_another';
+  account.mockReturnValue('sample');
+  await tick(action === '等待超时' ? 21000 : 1000);
+  expect(request).toHaveBeenCalledExactlyOnceWith('manual-detail', { account: '' });
+});
+
+async function beforeLastLikeCheck() {
+  const page = detailPage();
+  page.detail.enter();
+  await page.tick();
+  await page.tick(2000);
+  await page.tick(1000);
+  await page.tick(2000);
+  return page;
+}
+
+test('补赞未返回时只复查三次，交还详情页且不重复点击', async () => {
+  const { request, tick, click, markLiked } = await beforeLastLikeCheck();
+  expect(request).not.toHaveBeenCalledWith('release');
+  await tick(4000);
+  expect(request).toHaveBeenCalledWith('release');
+  markLiked();
+  await tick(3000);
+  expect(request.mock.calls.some(([kind]) => kind === 'close')).toBe(false);
+  expect(click).toHaveBeenCalledOnce();
+});
+
+test('补赞最后一次复查已生效，等待稳定后计入新增点赞', async () => {
+  const { request, tick, click, markLiked } = await beforeLastLikeCheck();
+  markLiked();
+  await tick(4000);
+  await tick(2000);
+  expect(request).toHaveBeenCalledWith('close', { account: 'sample', liked: true });
+  expect(request).not.toHaveBeenCalledWith('release');
+  expect(click).toHaveBeenCalledOnce();
+});

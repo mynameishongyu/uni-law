@@ -2,8 +2,11 @@ import type { Snapshot } from '@/content/pages/list';
 import { platform } from '@/platform';
 import type { Restored, ToBackground } from '@/protocol';
 import { goals } from '@/task/goals';
-import { confirmReads } from '@/task/receipts';
+import { confirmReads, skippedCount, unresolvedReads } from '@/task/receipts';
+import { maxRetries, nextRetry } from '@/task/retry';
 import { controlAction, elapsedTime, type Mode, resumePosition, type TaskOptions } from '@/task/state';
+import { diagnostic, report, trace } from './diagnostics';
+import { changedColumn, matchesPage, pageState } from './list-state';
 import { createNavigation } from './navigation';
 import { createStep } from './step';
 import type { PauseOptions, Render, Services, Task } from './types';
@@ -14,7 +17,6 @@ export function createRunner(services: Services, { render, repaint }: Render) {
   const { snapshot } = list;
   const { request } = runtime;
   const nav = createNavigation(services, { pause, stop, finish });
-  const { samePage, changedColumn, incomplete } = nav;
   let task: Task | null = null;
   type PendingEnd = { data: ToBackground['end'][0]; retryAt: number };
   let ending: PendingEnd | null = null;
@@ -59,8 +61,11 @@ export function createRunner(services: Services, { render, repaint }: Render) {
     const state = recovery.pack(t);
     const stamp = JSON.stringify([location.hash, state]);
     if (stamp === t.savedStamp) return;
+    // 只在进度本来就要保存时附带现场。单纯轮询或计时不增加写入。
+    if (t.mode === 'running') state.diagnostic = diagnostic(t);
     t.savedStamp = stamp;
-    t.retrySaveAt = 0;
+    const previousRetry = t.saveRetry;
+    t.saveRetry = undefined;
     if (t.mode === 'paused') t.saveMessage = '已暂停，正在保存进度…';
     const readFlags = t.mode === 'paused' ? lastReads(t) : undefined;
     const pending = request('checkpoint', { run: t.run, state, readFlags });
@@ -72,17 +77,28 @@ export function createRunner(services: Services, { render, repaint }: Render) {
         t.savedStamp = '';
         markPaused(t, result.blocked);
       } else if (!result) {
+        trace(t, '保存进度失败');
         t.savedStamp = '';
-        if (t.mode === 'running') pause(t, '保存进度失败，请检查本地存储和扩展状态后继续。');
-        else {
+        if (t.mode === 'running') {
+          t.saveRetry = nextRetry(previousRetry);
+          if (!t.saveRetry) return pause(t, '保存进度连续失败，请检查本地存储和扩展状态后继续。');
+          t.saveMessage = `保存进度失败，正在重试（${t.saveRetry.attempt}/${maxRetries}）`;
+        } else {
           t.saveMessage = '暂停状态保存失败，刷新或重启可能自动继续。将自动重试。';
-          t.retrySaveAt = Date.now() + 5000;
+          t.saveRetry = { attempt: 0, at: Date.now() + 5000 };
         }
       } else if (t.mode === 'paused') {
         if (typeof result === 'object' && result.stats) t.stats = result.stats;
         t.saveMessage =
           typeof result === 'object' && result.historyFailed ? '暂停进度已保存，但未能写入历史记录。' : '';
       } else {
+        t.saveMessage = '';
+        if (t.reloadRequested && running(t)) {
+          trace(t, '重新加载列表');
+          t.reloadRequested = false;
+          location.reload();
+          return;
+        }
         if (t.driveAfterSave) drive(t);
         return;
       }
@@ -92,6 +108,7 @@ export function createRunner(services: Services, { render, repaint }: Render) {
 
   function restore(data: Restored, account: string) {
     task = recovery.restore(data, account);
+    trace(task, '定位原页');
     checkpoint(task);
     return task;
   }
@@ -101,14 +118,19 @@ export function createRunner(services: Services, { render, repaint }: Render) {
     if (!task) return;
     clearTimeout(task.timer);
     task.epoch++;
-    if (task.mode === 'running') task.interruptedAt = Date.now();
-    checkpoint(task);
+    if (task.mode === 'running') {
+      task.interruptedAt = Date.now();
+      trace(task, '页面离开');
+    }
+    // SPA 已跳出列表时沿用上次保存的进度，不能用新页面的地址覆盖它。
+    if (platform.isList(new URL(location.href))) checkpoint(task);
     task = null;
   }
 
   const running = (t: Task) =>
     task === t &&
     t.mode === 'running' &&
+    !runtime.offline &&
     t.account === runtime.account() &&
     (t.url === location.href || (t.position.kind === 'switch' && location.hash.startsWith(LIST)));
   function start(s: Snapshot, settings: TaskOptions) {
@@ -143,7 +165,7 @@ export function createRunner(services: Services, { render, repaint }: Render) {
       selected: s.selected,
       visited: new Set(),
       place: null,
-      ...nav.pageState(s, settings),
+      ...pageState(s, settings),
       seen: new Set(),
       registration: 'new',
       busy: false,
@@ -152,6 +174,7 @@ export function createRunner(services: Services, { render, repaint }: Render) {
       timer: 0,
       invalidAt: 0,
     };
+    trace(task, '开始');
   }
   function freezeClock(t: Task) {
     t.elapsedMs = elapsedTime(t, Date.now());
@@ -162,6 +185,8 @@ export function createRunner(services: Services, { render, repaint }: Render) {
     t.timer = 0;
     t.epoch++;
     freezeClock(t);
+    if (options.kind !== 'manual') trace(t, '自动暂停');
+    t.diagnostic = options.kind === 'manual' ? undefined : diagnostic(t);
     t.mode = 'paused';
     t.pauseKind = options.kind ?? 'auto';
     t.hint = reason;
@@ -176,22 +201,32 @@ export function createRunner(services: Services, { render, repaint }: Render) {
   }
   function resume(t: Task, s: Snapshot) {
     t.mode = 'running';
+    t.diagnostic = t.lastTick = t.tickGap = undefined;
     t.saveMessage = '';
-    t.retrySaveAt = 0;
+    t.saveRetry = undefined;
     t.lastProgress = Date.now();
     t.runningSince = t.lastProgress;
     t.expanding = '';
+    t.failedInRow = 0;
+    t.listChange = undefined;
+    t.connectionRetry = undefined;
+    t.reloadRequested = false;
+    t.navigationRetries = 0;
+    t.expirePending = undefined;
 
     if (t.goal) t.goal = goals.beginCheck(t.goal, t.registration === 'active' ? 'resume' : 'initial');
     if (!goals.hasTarget(t.goal)) t.day = goals.today(t.lastProgress);
     t.position = resumePosition(
       t.position,
       t.lastProgress,
-      s.valid && samePage(t, s),
+      matchesPage(t, s),
       s.selected === t.place?.key && location.href === t.url
     );
+    if (t.position.kind === 'ready' && t.waitRead && t.pauseKind === 'auto' && s.count !== t.size)
+      t.position = { kind: 'query', at: t.lastProgress, tries: 0, last: 0, retry: true };
     t.waitRead = t.invalidAt = 0;
     t.hint = '正在恢复任务';
+    trace(t, '继续');
     checkpoint(t);
   }
   function sendEnd(pending: PendingEnd) {
@@ -207,7 +242,7 @@ export function createRunner(services: Services, { render, repaint }: Render) {
       repaint();
     });
   }
-  function stop(reason: string) {
+  function stop(reason: string, source: 'manual' | 'auto' = 'auto') {
     if (ending) return;
     const old = task;
     if (old) clearTimeout(old.timer);
@@ -218,7 +253,16 @@ export function createRunner(services: Services, { render, repaint }: Render) {
     }
     notice = '正在停止…';
     const readFlags = lastReads(old);
-    ending = { data: { run: old.run, reason, readFlags }, retryAt: 0 };
+    if (source !== 'manual') trace(old, '停止');
+    ending = {
+      data: {
+        run: old.run,
+        reason,
+        readFlags,
+        diagnostic: source === 'manual' ? undefined : diagnostic(old),
+      },
+      retryAt: 0,
+    };
     sendEnd(ending);
   }
   function finish(t: Task) {
@@ -231,11 +275,12 @@ export function createRunner(services: Services, { render, repaint }: Render) {
         : t.multi
           ? '已到最后一个栏目，仍未达标。'
           : '本栏目已遍历，仍未达标。';
-    } else t.hint = t.stats.missed ? '遍历结束，仍有未确认的详情页' : '自动化已完成';
+    } else t.hint = t.stats.missed || skippedCount(t) ? '遍历结束，仍有未确认的文章。' : '自动化已完成';
+    if (t.skippedColumns) t.hint += ` 已跳过 ${t.skippedColumns} 个栏目。`;
     const readFlags = t.stats.outcomes?.pendingReads.length ? lastReads(t) : undefined;
     t.stats.outcomes = confirmReads(t.stats.outcomes, readFlags);
-    const unresolved = t.stats.outcomes?.pendingReads.length;
-    if (t.reached && unresolved) t.hint += `有 ${unresolved} 篇阅读待核对。`;
+    const unresolved = unresolvedReads(t.stats.outcomes);
+    if (unresolved) t.hint += ` 有 ${unresolved} 篇阅读待核对。`;
     t.saveMessage = '正在保存任务结果…';
     ending = {
       data: {
@@ -251,15 +296,21 @@ export function createRunner(services: Services, { render, repaint }: Render) {
   }
   function authorize(run: string, score = false) {
     if (!task || run !== task.run || task.mode === 'done') return 'stopped';
-    if (task.position.kind !== 'ready' || task.account !== runtime.account()) return 'paused';
+    if (
+      runtime.offline ||
+      task.saveRetry ||
+      task.position.kind !== 'ready' ||
+      task.account !== runtime.account()
+    )
+      return 'paused';
     if (task.url !== location.href) return 'stopped';
     const s = snapshot();
-    if (incomplete(task, s) || changedColumn(task, s)) return 'paused';
+    if (!matchesPage(task, s)) return 'paused';
     if (goals.hasTarget(task.goal)) {
       if (task.goal.check === 'resume' && !score) return 'paused';
       if (task.goal.date !== goals.today(Date.now())) return 'paused';
     }
-    return running(task) && s.valid && samePage(task, s) ? 'running' : 'paused';
+    return running(task) ? 'running' : 'paused';
   }
 
   function scheduleNext(t: Task, current: () => boolean) {
@@ -270,7 +321,7 @@ export function createRunner(services: Services, { render, repaint }: Render) {
   }
 
   async function drive(t: Task, observed?: Snapshot) {
-    if (t.busy || t.timer || !running(t)) return;
+    if (t.busy || t.timer || t.saveRetry || !running(t)) return;
     t.driveAfterSave = Boolean(t.saving);
     if (t.driveAfterSave) return;
     const epoch = t.epoch,
@@ -300,13 +351,47 @@ export function createRunner(services: Services, { render, repaint }: Render) {
   }
   function tick(s: Snapshot) {
     if (ending?.retryAt && Date.now() >= ending.retryAt) sendEnd(ending);
-    if (task && task.position.kind !== 'locate' && changedColumn(task, s)) stop('栏目已切换，原任务已停止。');
-    if (task?.mode === 'paused' && task.retrySaveAt && Date.now() >= task.retrySaveAt) checkpoint(task);
+    if (task?.mode === 'running') {
+      if (runtime.offline) {
+        task.hint = '网络已断开，联网后自动继续';
+        repaint(s);
+        return;
+      }
+      const now = Date.now();
+      const late = (task.tickGap ?? 0) >= 15000;
+      task.tickGap = now - (task.lastTick ?? now);
+      task.lastTick = now;
+      if (task.tickGap >= 5000) trace(task, '检查延迟');
+      // 首次从长时间休眠中恢复时给平台一次同步机会；连续慢检查仍有上限。
+      if (task.tickGap >= 15000 && !late) {
+        clearTimeout(task.timer);
+        task.timer = 0;
+        task.lastProgress = now;
+        task.listChange = undefined;
+        task.expirePending = undefined;
+        if (task.invalidAt) task.invalidAt = now;
+        if (task.goal?.waitAt) task.goal.waitAt = now;
+        const position = task.position;
+        if (position.kind === 'locate') position.since = now;
+        else if (position.kind !== 'ready') position.at = now;
+      }
+    }
+    const change = task && task.position.kind !== 'locate' && changedColumn(task, s);
+    if (change) stop(change);
+    if (task?.saveRetry && Date.now() >= task.saveRetry.at) checkpoint(task);
     repaint(s);
     if (task) drive(task, s);
   }
 
+  function currentLog() {
+    if (ending?.data.diagnostic) return report('停止待确认', ending.data.diagnostic, ending.data.reason);
+    if (task?.mode === 'running') return report('当前任务 · 运行中', diagnostic(task) ?? '');
+    if (task?.mode === 'paused' && task.diagnostic && (task.saveMessage || task.registration !== 'active'))
+      return report('当前任务 · 自动暂停', task.diagnostic, task.pauseReason);
+  }
+
   return {
+    currentLog,
     control,
     tick,
     stop,

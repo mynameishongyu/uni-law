@@ -1,16 +1,44 @@
+import { DETAIL_PAGE, LIST } from '@/platform';
+
+// 两个脚本在不同的执行环境中运行，约定通过同一文章标题元素传递结果。
+export const articleHeader = '.publicity-more-right-cart-list-header';
+const attr = 'data-uni-law-destination';
+const requestEvent = 'uni-law:resolve';
+const responseEvent = 'uni-law:resolved';
+const cancelEvent = 'uni-law:cancel';
+
+export function resolveArticle(h: HTMLElement, signal?: AbortSignal) {
+  if (signal?.aborted) return Promise.resolve(null);
+  return new Promise<string | null>(resolve => {
+    const done = () => finish(false);
+    const cancel = () => finish(true);
+    const timeout = setTimeout(cancel, 1400);
+    function finish(cancelled: boolean) {
+      clearTimeout(timeout);
+      signal?.removeEventListener('abort', cancel);
+      h.removeEventListener(responseEvent, done);
+      if (cancelled) h.dispatchEvent(new Event(cancelEvent));
+      const url = cancelled ? null : h.getAttribute(attr);
+      h.removeAttribute(attr);
+      resolve(url);
+    }
+    h.removeAttribute(attr);
+    signal?.addEventListener('abort', cancel, { once: true });
+    h.addEventListener(responseEvent, done);
+    h.dispatchEvent(new Event(requestEvent, { bubbles: true }));
+  });
+}
+
 export function installCapture() {
-  const list = '#/publicityPage/more/';
-  const detail = '#/publicity/operationsManagement/review/index?';
-  const attr = 'data-uni-law-destination';
   let busy = false;
 
   document.addEventListener(
-    'uni-law:resolve',
+    requestEvent,
     event => {
-      if (busy || !location.hash.startsWith(list) || !(event.target instanceof HTMLElement)) return;
+      if (busy || !location.hash.startsWith(LIST) || !(event.target instanceof HTMLElement)) return;
       const h = event.target,
         route = location.href;
-      if (!h.matches('.publicity-more-right-cart-list-header')) return;
+      if (!h.matches(articleHeader)) return;
       busy = true;
       const original = window.open;
       let result = '',
@@ -26,15 +54,15 @@ export function installCapture() {
         document.removeEventListener('click', intercept, true);
         window.removeEventListener('click', userClick, true);
         window.removeEventListener('pagehide', finish);
-        h.removeEventListener('uni-law:cancel', finish);
+        h.removeEventListener(cancelEvent, finish);
         busy = false;
         if (count === 1 && result && route === location.href) h.setAttribute(attr, result);
-        h.dispatchEvent(new Event('uni-law:resolved'));
+        h.dispatchEvent(new Event(responseEvent));
       }
       function target(raw: unknown) {
         try {
           const u = new URL(String(raw), document.baseURI);
-          if (u.origin === location.origin && u.pathname === '/web/' && u.hash.startsWith(detail))
+          if (u.origin === location.origin && u.pathname === '/web/' && u.hash.startsWith(DETAIL_PAGE))
             return u.href;
         } catch {}
         return '';
@@ -62,7 +90,7 @@ export function installCapture() {
         }
       }
       const link = h.closest('a[href]') || h.querySelector('a[href]');
-      if (link instanceof HTMLAnchorElement && link.hash.startsWith(detail)) {
+      if (link instanceof HTMLAnchorElement && link.hash.startsWith(DETAIL_PAGE)) {
         take(target(link.href));
         return;
       }
@@ -75,7 +103,7 @@ export function installCapture() {
         document.addEventListener('click', intercept, true);
         window.addEventListener('click', userClick, true);
         window.addEventListener('pagehide', finish);
-        h.addEventListener('uni-law:cancel', finish);
+        h.addEventListener(cancelEvent, finish);
         timer = window.setTimeout(finish, 800);
         clicking = true;
         (h.querySelector('span') || h).click();

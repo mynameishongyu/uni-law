@@ -8,6 +8,7 @@ import { type Context, createPageServices, startContent } from '@/content/contro
 import { createNavigation } from '@/content/navigation';
 import { createRunner } from '@/content/runner';
 import type { Hooks, Render } from '@/content/types';
+import type { PanelActions } from '@/panel/app';
 import { MATCH, platform } from '@/platform';
 import type { RequestBackground, ToBackground } from '@/protocol';
 import { goals } from '@/task/goals';
@@ -38,12 +39,16 @@ export const stubRequest = (fn: (kind: keyof ToBackground, data?: object) => Pro
 export const appBase = new URL('.', MATCH).href;
 
 type Listener = (...args: unknown[]) => void;
-type PanelFactory = () => { draw: () => void; destroy: () => void };
+type PanelFactory = (actions: PanelActions) => {
+  draw: () => void;
+  destroy: () => void;
+  guide?: (enter: () => Promise<boolean>) => void;
+};
 
 export function content(
-  hash = '#/other',
+  hash = '#/work/personal-center',
   createPanel: PanelFactory = () => {
-    throw new Error('非列表页不能创建面板');
+    throw new Error('该页面不应创建面板');
   }
 ) {
   const url = new URL(hash, appBase);
@@ -101,10 +106,11 @@ export function content(
   };
   startContent(
     ctx as unknown as Context,
-    () => ({
+    (_, actions) => ({
       reset: vi.fn(),
       restore: vi.fn(),
-      ...createPanel(),
+      guide: vi.fn(),
+      ...createPanel(actions),
     }),
     services
   );
@@ -140,6 +146,7 @@ export function worker({ indexedDB = new IDBFactory() } = {}, session = memorySt
     },
   });
   const tabs = {
+    onReplaced: event('replaced'),
     onActivated: event('active'),
     onDetached: event('detach'),
     onUpdated: event('updated'),
@@ -150,7 +157,14 @@ export function worker({ indexedDB = new IDBFactory() } = {}, session = memorySt
     remove: vi.fn().mockName('tabs.remove'),
     reload: vi.fn().mockName('tabs.reload'),
   };
+  const alarms = {
+    onAlarm: event('alarm'),
+    get: vi.fn().mockResolvedValue(undefined),
+    create: vi.fn().mockResolvedValue(undefined),
+    clear: vi.fn().mockResolvedValue(true),
+  };
   const api = {
+    alarms,
     runtime: { id: 'test', onMessage: event('request') },
     storage: { session },
     tabs,
@@ -161,5 +175,5 @@ export function worker({ indexedDB = new IDBFactory() } = {}, session = memorySt
   const send = (msg: object, sender: object) =>
     // biome-ignore lint/suspicious/noExplicitAny: 模拟 Chrome 消息边界，测试也需要发送无效负载并断言拒绝结果。
     new Promise<any>(resolve => listeners.request!(msg, sender, resolve));
-  return { app: { platform }, tabs, listeners, send, db, indexedDB, session };
+  return { app: { platform }, tabs, alarms, listeners, send, db, indexedDB, session };
 }

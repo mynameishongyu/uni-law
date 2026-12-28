@@ -33,6 +33,9 @@ export async function createPanel(page: Page, log: string[]) {
     await cdp.send('DOM.focus', { backendNodeId: node.backendDOMNodeId });
   }
   return {
+    async buttons() {
+      return (await tree()).filter(node => node.role?.value === 'button').map(node => node.name?.value);
+    },
     async measure(role: string, name?: string) {
       const node = await find(role, name);
       const { object } = await cdp.send('DOM.resolveNode', { backendNodeId: node.backendDOMNodeId });

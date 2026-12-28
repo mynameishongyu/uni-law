@@ -19,8 +19,8 @@
 </div>
 <script>
   const columns = document.querySelectorAll('aside button');
-  function show() {
-    const active = location.hash.endsWith('=B') ? 1 : 0;
+  function show(selected) {
+    const active = typeof selected === 'number' ? selected : location.hash.endsWith('=B') ? 1 : 0;
     columns.forEach((button, i) => button.classList.toggle('choosed', i === active));
     document.getElementById('column').textContent = columns[active].textContent;
     document.querySelector('main').innerHTML = `
@@ -30,7 +30,10 @@
       </div>`;
   }
   columns.forEach((button, i) => {
-    button.onclick = () => { location.hash = '#/publicityPage/more/index?columnTwo=' + (i ? 'B' : 'A'); };
+    button.onclick = () => {
+      if (location.hash.endsWith('=fixed')) return show(i);
+      location.hash = '#/publicityPage/more/index?columnTwo=' + (i ? 'B' : 'A');
+    };
   });
   window.addEventListener('hashchange', show);
   show();

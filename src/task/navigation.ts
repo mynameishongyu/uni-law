@@ -1,3 +1,4 @@
+import { maxRetries } from './retry';
 import type { SwitchColumn, Turn } from './state';
 
 type Page = { page: string; signature: string };
@@ -15,10 +16,17 @@ export function turnAction(current: Page, turn: Turn, page: TurnFacts, now: numb
     return elapsed >= 15000 ? 'timeout' : 'wait';
   }
   if (ready && samePage(current, page)) return 'refreshed';
-  if (elapsed >= 20000) return 'timeout';
-  if (ready && page.page === '1' && current.page !== '1' && page.paged && now - turn.last >= 2500)
-    return turn.tries >= 3 ? 'failed' : 'jump';
-  return 'wait';
+  // 查询会回到首页。后台计时器首次唤醒很晚时，仍允许尝试一次定位。
+  if (
+    ready &&
+    page.page === '1' &&
+    current.page !== '1' &&
+    page.paged &&
+    now - turn.last >= 2500 &&
+    (!turn.tries || elapsed < 20000)
+  )
+    return turn.tries >= maxRetries ? 'failed' : 'jump';
+  return elapsed >= 20000 ? 'timeout' : 'wait';
 }
 
 type ColumnFacts = Page & {

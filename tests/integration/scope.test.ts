@@ -37,7 +37,7 @@ function start(readFlags: boolean[], includeRead?: boolean) {
     await drive();
   };
   const display = () => panelView(app.list.snapshot(), runner.state(), { ready: true }).display;
-  return { runner, task: runner.state().task!, resolved, opened, tick, display };
+  return { app, runner, task: runner.state().task!, resolved, opened, tick, display };
 }
 
 test('整页已读时补赞从零开始，打开文章不计进度，回执到达才点亮一格', async () => {
@@ -88,4 +88,18 @@ test('仅未读模式按列表顺序处理，暂停后沿用选择并重新检�
   await tick();
   expect(task.mode).toBe('done');
   expect(task.stats.confirmed).toBe(2);
+});
+
+test('文章地址重试耗尽后跳过该篇并处理下一篇', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+  const { app, opened, task, tick } = start([false, false]);
+  const original = app.list.getTarget;
+  app.list.getTarget = vi.fn(async el => (el === app.list.snapshot().list[0] ? null : original(el)));
+  for (let i = 0; i < 6; i++) {
+    await tick();
+    await vi.advanceTimersByTimeAsync(9000);
+  }
+  expect(task.skipped).toBe(1);
+  expect(opened).toEqual(['文章1']);
+  expect(app.list.getTarget).toHaveBeenCalledTimes(5);
 });

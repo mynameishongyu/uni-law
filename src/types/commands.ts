@@ -13,9 +13,16 @@ function command<K extends string, T extends v.ObjectEntries>(kind: K, fields: T
 }
 
 export const commandSchema = v.variant('kind', [
-  command('connect', { account, discarded: v.optional(v.boolean()) }),
+  command('list-entry', { account }),
+  command('connect', { account, discarded: v.optional(v.boolean()), fromGuide: v.optional(v.boolean()) }),
   command('start', { run, state: checkpointSchema }),
-  command('status', { run, known: v.optional(count), uncertain: v.optional(v.string()), readFlags }),
+  command('status', {
+    run,
+    known: v.optional(count),
+    uncertain: v.optional(v.string()),
+    expire: v.optional(count),
+    readFlags,
+  }),
   command('checkpoint', { run, state: checkpointSchema, readFlags }),
   command('open', {
     run,
@@ -28,6 +35,7 @@ export const commandSchema = v.variant('kind', [
   command('history', {}),
   command('clear-history', { scope, confirmed: v.literal(true) }),
   command('claim', { account }),
+  command('manual-detail', { account }),
   command('check', { account }),
   command('release', {}),
   command('close', { account, liked: v.optional(v.boolean(), false) }),

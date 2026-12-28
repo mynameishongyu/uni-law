@@ -33,7 +33,7 @@ https://github.com/user-attachments/assets/7e26b5ef-c711-42b7-b2bb-0f43956d2727
 
 ### 选择起始页
 
-先选好栏目和页码。可以只打开未读文章，也可以一起核对已读文章的点赞状态。
+在平台首页点「进入文章列表」，选好栏目和页码。可以只打开未读文章，也可以一起核对已读文章的点赞状态。
 
 [选择文章范围 →](docs/usage.md#选择文章范围)
 
@@ -89,7 +89,7 @@ https://github.com/user-attachments/assets/7e26b5ef-c711-42b7-b2bb-0f43956d2727
 
 ### 中断恢复
 
-刷新或标签页被回收后，回到原列表，uni-law 会核对栏目、页码和文章再继续。手动暂停的任务会保持暂停。
+保留列表页，就能切到其他标签页。网络恢复、刷新或标签页被回收后，uni-law 会尝试接着上次的进度核对。未确认的文章会单独记录。
 
 [了解恢复条件 →](docs/usage.md#中断后自动恢复)
 
@@ -103,13 +103,13 @@ https://github.com/user-attachments/assets/7e26b5ef-c711-42b7-b2bb-0f43956d2727
 
 ### 任务历史
 
-查看最近 100 条记录中的任务状态和当时累计的阅读、点赞、积分。自动暂停时会显示原因。清空历史需再次确认，当前进度会保留。
+每个任务保留一条记录，暂停、继续和完成时更新状态与累计成果。可查看最近 100 条记录，也可复制诊断日志。清空历史需再次确认，当前进度会保留。
 
 [管理历史 →](docs/usage.md#查看和清空历史)
 
 </td>
 <td width="50%" align="center">
-  <img src="docs/screenshots/history.png" width="100%" alt="历史记录显示栏目、页码、任务状态、时间和累计成果">
+  <img src="docs/screenshots/history.png" width="100%" alt="历史记录显示每次任务的状态与累计成果，右上方可复制诊断日志">
 </td>
 </tr>
 </table>
@@ -120,7 +120,7 @@ https://github.com/user-attachments/assets/7e26b5ef-c711-42b7-b2bb-0f43956d2727
 
 - **[从 GitHub Releases 下载最新版](https://github.com/mynameishongyu/uni-law/releases/latest)**
 
-**升级前**，建议先结束任务并留存需要的记录。沿用原扩展存储时可读取兼容的旧版进度和历史。更换安装目录后，若 Chrome 分配了新的扩展 ID，原记录不会自动转移。
+**已安装旧版？** 先暂停任务并等进度保存，或结束任务。用新版文件覆盖原安装目录，再到 Chrome 扩展程序页点「重新加载」。[查看升级步骤 →](docs/usage.md#升级扩展)
 
 1. 解压下载的 ZIP 文件，保留 `uni-law/` 文件夹。
 2. 在 Chrome 中打开 `chrome://extensions/`，开启右上角的「开发者模式」。
@@ -129,13 +129,13 @@ https://github.com/user-attachments/assets/7e26b5ef-c711-42b7-b2bb-0f43956d2727
 
 ## 快速开始
 
-1. 用授权测试账号登录智慧法治平台，打开文章列表，选好起始页。
+1. 用授权测试账号登录智慧法治平台，点击左下角的 **进入文章列表**，选好栏目和起始页。也可直接点击栏目旁的 **更多**。
 2. **目标分数可留空**，默认核对到当前栏目末页。想达标后停止，可先[设置积分目标](docs/usage.md#设置积分目标)。
 3. 点击左下角的 **开始**，保持列表页打开。
 
 ## 隐私与数据安全
 
-- 扩展只在智慧法治平台运行，无需在扩展中输入账号或密码。
+- 扩展只在智慧法治平台运行，无需在扩展中输入账号或密码。使用 `storage` 保存本地状态，使用 `alarms` 定时检查运行中的任务。
 - 进度和历史按账号保存在本机。未识别账号时，记录仅保留在当前标签页。识别到账号后，临时任务会暂停，记录不会并入账号，关闭原标签页时清除。
 - 清空本机历史不会撤销平台上的已读、点赞和积分变化。
 
@@ -143,7 +143,7 @@ https://github.com/user-attachments/assets/7e26b5ef-c711-42b7-b2bb-0f43956d2727
 
 目前仅通过 GitHub Issues 收集反馈，暂不接受外部 PR。反馈内容公开，请隐去账号、登录信息及内部文章内容和链接。
 
-- [报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时，请说明操作步骤、预期结果和实际情况。使用环境选填。
+- [报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时，请说明操作步骤、预期结果和实际情况。若任务中断，可附上[诊断日志](docs/usage.md#查看和清空历史)中与问题相关的片段。
 - [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml)时，请描述使用场景和期望效果。
 
 ## 开源许可

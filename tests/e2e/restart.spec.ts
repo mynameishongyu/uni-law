@@ -1,9 +1,20 @@
 import { expect } from '@playwright/test';
-import { extensionWorker, openList, test } from './extension';
+import { type Extension, extensionWorker, openList, test } from './extension';
 import { createPanel, until } from './panel';
 
-test('首次登记会话失败，停止确认后刷新和重启均无任务', async ({ extension }) => {
+async function restartAfterStop(extension: Extension) {
   const { page, panel, opened } = extension;
+  await page.reload();
+  await panel.measure('button', '开始');
+  expect(opened).toHaveLength(1);
+  const restored = await extension.restart();
+  await restored.panel.measure('button', '开始');
+  expect(restored.opened).toHaveLength(0);
+  return restored;
+}
+
+test('首次登记失败自动重连，停止确认后刷新和重启均无任务', async ({ extension }) => {
+  const { page, panel } = extension;
   await panel.measure('button', '开始');
   const worker = await extensionWorker(page);
   await worker.evaluate(() => {
@@ -19,16 +30,11 @@ test('首次登记会话失败，停止确认后刷新和重启均无任务', as
     });
   });
   await panel.press('开始');
-  await panel.expectText('无法确认后台状态');
+  await panel.expectText('本页待处理 0 篇 · 后台 1 篇');
   expect(await worker.evaluate(() => Reflect.get(globalThis, 'failedWrite'))).toBe(true);
   await panel.press('停止');
   await panel.expectText('任务已停止');
-  await page.reload();
-  await panel.measure('button', '开始');
-  expect(opened).toHaveLength(0);
-  const restored = await extension.restart();
-  await restored.panel.measure('button', '开始');
-  expect(restored.opened).toHaveLength(0);
+  await restartAfterStop(extension);
 });
 
 test('关闭列表时读取进度失败一次，新标签页可接手暂停任务', async ({ extension }) => {
@@ -82,11 +88,7 @@ test('停止时读取进度失败一次，停止确认后刷新和重启均不�
   await panel.press('停止');
   await panel.expectText('任务已停止');
   expect(await worker.evaluate(() => Reflect.get(globalThis, 'failedRead'))).toBe(true);
-  await page.reload();
-  await panel.measure('button', '开始');
-  expect(opened).toHaveLength(1);
-  const restored = await extension.restart();
-  await restored.panel.measure('button', '开始');
+  const restored = await restartAfterStop(extension);
   await restored.panel.press('历史记录');
   const history = await until('停止记录已载入', async () => {
     const { text } = await restored.panel.measure('dialog', '历史记录');

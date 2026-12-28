@@ -6,10 +6,13 @@ const outcomes = v.object({
   reads: count,
   likes: count,
   pendingReads: v.array(count),
+  deferred: v.optional(v.array(v.string())),
 });
 export type Outcomes = v.InferOutput<typeof outcomes>;
+const diagnostic = v.optional(v.pipe(v.string(), v.maxLength(2048)));
 export const endingSchema = v.object({
   reason: v.string(),
+  diagnostic,
   status: v.optional(v.picklist(['已完成', '已达标', '未达标'])),
   finalTotal: v.optional(count),
   readFlags: v.optional(v.array(v.boolean())),
@@ -33,6 +36,13 @@ const snapshot = v.object({
   signature: v.string(),
   size: count,
   cursor: count,
+  pageIds: v.optional(v.array(v.string())),
+  readAtStart: v.optional(v.array(v.boolean())),
+  missingIds: v.optional(v.array(word)),
+  skipped: v.optional(count),
+  skippedColumns: v.optional(count),
+  bypassed: v.optional(v.array(word)),
+  reloadTried: v.optional(v.boolean()),
   pageChecks: v.optional(v.object({ confirmedBefore: count, seenBefore: count, total: count })),
   paged: v.boolean(),
   selected: v.string(),
@@ -44,6 +54,7 @@ const snapshot = v.object({
   destination: v.optional(v.union([page, column])),
   visited: v.array(word),
   reason: v.string(),
+  diagnostic,
   restoring: v.boolean(),
   pauseKind: v.optional(v.picklist(['manual', 'auto'])),
   elapsedMs: v.optional(count, 0),
@@ -54,6 +65,8 @@ const snapshot = v.object({
 export type ProgressSnapshot = v.InferOutput<typeof snapshot>;
 const valid = (data: ProgressSnapshot) =>
   data.cursor <= data.size &&
+  (!data.pageIds || data.pageIds.length === data.size) &&
+  (!data.readAtStart || data.readAtStart.length === data.size) &&
   (!data.pageChecks ||
     (data.pageChecks.total <= data.size && data.pageChecks.confirmedBefore <= data.pageChecks.seenBefore)) &&
   (!data.goal ||
@@ -68,6 +81,7 @@ export const savedSchema = v.pipe(
     goal: v.nullable(v.object({ ...goal.entries, kind: savedGoalKind })),
     run: word,
     route: word,
+    entry: v.optional(v.object({ hash: word, at: count })),
     seen: v.array(word),
     confirmed: count,
     missed: count,
@@ -93,7 +107,7 @@ export const savedSchema = v.pipe(
     ({ outcomes: result, confirmed, size }) =>
       !result ||
       (result.likes <= confirmed &&
-        result.reads + result.pendingReads.length <= confirmed &&
+        result.reads + result.pendingReads.length + (result.deferred?.length ?? 0) <= confirmed &&
         result.pendingReads.every(index => index < size) &&
         new Set(result.pendingReads).size === result.pendingReads.length)
   ),

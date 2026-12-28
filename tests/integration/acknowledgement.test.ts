@@ -45,10 +45,9 @@ test.each(['正常', '回执丢失', '预登记后中断'])('开页后核对同�
   runner.tick(snapshot);
   await drain();
   if (scenario !== '正常') {
-    expect(task.mode).toBe('paused');
+    expect(task.mode).toBe('running');
     expect(task.seen.size).toBe(0);
-    runner.control('paused');
-    await drain();
+    expect(task.uncertain).toBe('9');
   }
   runner.tick(snapshot);
   await drain();

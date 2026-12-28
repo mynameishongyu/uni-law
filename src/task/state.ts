@@ -33,7 +33,7 @@ export type TaskData = Omit<
 
 export type Turn =
   | { kind: 'flip'; target: string; at: number; timedOut?: boolean }
-  | { kind: 'query'; at: number; tries: number; last: number; timedOut?: boolean };
+  | { kind: 'query'; at: number; tries: number; last: number; timedOut?: boolean; retry?: boolean };
 export type SwitchColumn = {
   kind: 'switch';
   target: Column;
@@ -56,6 +56,8 @@ type Position =
       stable?: number;
       stamp?: string;
       jumped?: boolean;
+      selectedOnce?: boolean;
+      retry?: boolean;
     };
 
 export function controlAction(mode: Mode, expected: Mode) {
@@ -75,26 +77,27 @@ export function resumePosition(
     case 'ready':
       return position;
     case 'locate':
-      return { kind: 'locate', target: position.target, since: now };
+      return { kind: 'locate', target: position.target, since: now, retry: !position.target };
     case 'switch':
       if (position.timedOut && originalColumn && originalPage) return { kind: 'ready' };
       return { ...position, at: now, stable: 0, stamp: undefined, jumped: false, timedOut: false };
     case 'query':
+      if (position.timedOut || position.retry)
+        return { kind: 'query', at: now, tries: 0, last: 0, retry: true };
+      return { kind: 'query', at: now, tries: 0, last: 0 };
     case 'flip':
       if (position.timedOut && originalPage) return { kind: 'ready' };
-      return position.kind === 'query'
-        ? { kind: 'query', at: now, tries: 0, last: 0 }
-        : { kind: 'flip', at: now, target: position.target };
+      return { kind: 'flip', at: now, target: position.target };
   }
 }
 
-export const maxPending = (hasGoal: boolean) => (hasGoal ? 1 : 2);
+export const detailTimeoutMs = 45000;
+export const maxPending = (hasGoal: boolean) => (hasGoal ? 1 : 4);
 
 type Work = {
   cursor: number;
   size: number;
   includeRead: boolean;
-  multi: boolean;
   lastProgress: number;
   stats: { pending: number };
   goal?: Pick<RunningGoal, 'target' | 'base' | 'check' | 'fresh' | 'checkedAt' | 'unavailable'> | null;
@@ -114,16 +117,15 @@ function needsScore(goal: Work['goal'], pending: number, now: number) {
   return Boolean(goal.check) || (!goal.fresh && now - goal.checkedAt > 20000);
 }
 
-export function nextWork(t: Work, read: readonly boolean[], hidden: boolean, now: number) {
+export function nextWork(t: Work, read: readonly boolean[], now: number) {
   const { pending } = t.stats;
   const { goal } = t;
   const targeted = goal?.target != null;
-  if (pending && now - t.lastProgress >= 45000) return { kind: 'timeout' } as const;
+  if (pending && now - t.lastProgress >= detailTimeoutMs) return { kind: 'timeout' } as const;
   if (needsScore(goal, pending, now)) return { kind: 'score' } as const;
   let cursor = t.cursor;
   if (!t.includeRead) while (cursor < t.size && read[cursor]) cursor++;
   if (cursor < t.size && pending < maxPending(targeted)) return { kind: 'dispatch', cursor } as const;
   if (pending) return { kind: 'wait', cursor } as const;
-  if (hidden && !targeted && !t.multi) return { kind: 'foreground', cursor } as const;
   return { kind: 'advance', cursor } as const;
 }

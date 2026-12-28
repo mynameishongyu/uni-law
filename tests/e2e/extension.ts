@@ -68,7 +68,7 @@ async function openPoints(page: Page) {
 }
 
 type Session = { page: Page; points: Page; panel: Awaited<ReturnType<typeof createPanel>>; opened: Page[] };
-type Extension = Session & { restart: () => Promise<Session> };
+export type Extension = Session & { restart: () => Promise<Session> };
 
 export const test = base.extend<{ extension: Extension }>({
   extension: async ({ playwright, headless, channel }, use, testInfo) => {

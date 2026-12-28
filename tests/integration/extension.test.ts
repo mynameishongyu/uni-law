@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest';
+import type { PanelActions } from '@/panel/app';
 import { panelView } from '@/panel/view-model';
 import { appBase as base, content, checkpoint as defaults, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
@@ -11,6 +12,54 @@ test('内容脚本和后台可独立启动，扩展失效时移除消息监听',
   expect(worker().listeners.request).toBeTypeOf('function');
   events.dispose!();
   expect(events.message).toBeUndefined();
+});
+
+test('只复制最近一次有日志的异常，略去栏目、账号及其他历史，换账号时拒绝复制', async () => {
+  let panel!: PanelActions;
+  const { app, events, url } = content('#/other', actions => {
+    panel = actions;
+    return { draw() {}, destroy() {} };
+  });
+  let account = 'account-a';
+  app.runtime.account = () => account;
+  app.list.snapshot = () => listSnapshot([]);
+  url.hash = app.platform.LIST;
+  const item = { at: Date.now(), column: '内部栏目', status: '已暂停', reason: '无法展开「内部栏目」。' };
+  const history = {
+    scope: 'account:private',
+    rows: [
+      { ...item, status: '已完成', reason: '正常完成' },
+      {
+        ...item,
+        diagnostic: '当前诊断',
+        events: [
+          {
+            at: item.at,
+            page: '27',
+            status: '自动暂停',
+            reason: '未能返回「原栏目」，https://example.org/?token=test',
+          },
+          { at: item.at, page: '27', status: '运行中', reason: '继续任务' },
+        ],
+      },
+      { ...item, diagnostic: '其他诊断' },
+    ],
+  };
+  const send = vi.fn().mockResolvedValueOnce({ temporary: false });
+  vi.stubGlobal('chrome', { runtime: { ...chrome.runtime, sendMessage: send } });
+  events.tick!();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  send.mockResolvedValueOnce(history);
+  const report = await panel.diagnosticLog();
+  expect(report).toMatch(/自动暂停.*无法展开.*当前诊断/s);
+  expect(report).toMatch(/最近的状态变化.*P27.*自动暂停.*运行中.*继续任务/s);
+  expect(report).not.toMatch(/内部栏目|原栏目|account|private|正常完成|其他诊断|example|token/);
+  send.mockResolvedValueOnce({ ...history, rows: [] });
+  expect(await panel.diagnosticLog()).toBeUndefined();
+  send.mockResolvedValueOnce(history);
+  const pending = panel.diagnosticLog();
+  account = 'account-b';
+  expect(await pending).toBeUndefined();
 });
 
 test('后台连接尚未完成时重载扩展，卸载后的面板不会被旧请求重新创建', async () => {
@@ -154,7 +203,7 @@ test('页面拒绝不完整或格式错误的消息，不能触发积分查询�
 });
 
 test('积分页路由切换和 pagehide 时取消未完成的查询', () => {
-  const { app, events, url } = content('#/work/points');
+  const { app, events, url } = content('#/work/points', () => ({ draw: vi.fn(), destroy: vi.fn() }));
   const cancel = vi.spyOn(app.points, 'cancel');
   url.hash = '#/home';
   events.hashchange!();
@@ -164,4 +213,25 @@ test('积分页路由切换和 pagehide 时取消未完成的查询', () => {
   cancel.mockClear();
   events.pagehide!();
   expect(cancel).toHaveBeenCalledOnce();
+});
+
+test('后台单栏目任务不等待前台，只有实际输入时短暂让出操作', () => {
+  const { app, events } = content();
+  const editor = { matches: () => true };
+  vi.stubGlobal('document', { hidden: false, activeElement: editor });
+  vi.useFakeTimers();
+  try {
+    expect(app.runtime.typing()).toBe(false);
+    events.input!({ isTrusted: true, target: editor });
+    expect(app.runtime.typing()).toBe(true);
+    vi.advanceTimersByTime(3100);
+    expect(app.runtime.typing()).toBe(false);
+    events.input!({ isTrusted: false, target: editor });
+    expect(app.runtime.typing()).toBe(false);
+    events.input!({ isTrusted: true, target: editor });
+    vi.stubGlobal('document', { hidden: true, activeElement: editor });
+    expect(app.runtime.typing()).toBe(false);
+  } finally {
+    vi.useRealTimers();
+  }
 });

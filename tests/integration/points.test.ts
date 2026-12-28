@@ -106,7 +106,7 @@ test('积分没有新增但列表已刷新时，允许按原分数结算', async
 test('没有刷新证据时等待查询超时，旧数字不能当作本次回执', async () => {
   const result = query();
   await vi.advanceTimersByTimeAsync(12_000);
-  expect(await result).toEqual({ error: expect.stringContaining('未确认积分页已更新') });
+  expect(await result).toEqual({ error: expect.stringContaining('未确认积分页已更新'), retry: 'query' });
 });
 
 test('积分查询期间切换账号，放弃本次结果', async () => {
@@ -128,7 +128,10 @@ test('离开积分页时立即释放观察器，回来后仍需新的刷新证�
   expect(disconnect).toHaveBeenCalledTimes(1);
   const next = points.queryScore(options);
   await vi.advanceTimersByTimeAsync(12_000);
-  await expect(next).resolves.toEqual({ error: expect.stringContaining('未确认积分页已更新') });
+  await expect(next).resolves.toEqual({
+    error: expect.stringContaining('未确认积分页已更新'),
+    retry: 'query',
+  });
 });
 
 test('扩展失效后取消正在等待的积分查询，并拒绝再次点击', async () => {

@@ -351,4 +351,249 @@ test('手动翻页时停止原任务，即使平台阻止点击事件冒泡也�
   await expect(page.locator('.ant-pagination-item-active')).toHaveText('2');
   expect(opened).toHaveLength(1);
   expect(opened[0]!.isClosed()).toBe(false);
+  await page.reload();
+  await panel.press('历史记录');
+  await panel.expectHistory('手动切换了页码，原任务已停止。');
+  await panel.expectHistory('复制诊断日志');
+  expect((await panel.measure('dialog', '历史记录')).text).not.toContain('已派发');
+});
+
+test('自动暂停后继续、运行中刷新、再次暂停和达标只展示同一条历史', async ({ extension }) => {
+  const { points, page, panel, opened } = extension;
+  const type = points.locator('.ant-select-selection-item');
+  await type.evaluate(el => {
+    el.textContent = '其他积分';
+  });
+  await panel.setTarget('90');
+  await panel.selectGoalMode('总分');
+  await panel.press('开始');
+  const oneRow = async (label: string) => {
+    await panel.press('历史记录');
+    await panel.expectHistory(label);
+    expect((await panel.measure('dialog', '历史记录')).text.match(/新增阅读/g)).toHaveLength(1);
+    await panel.measure('button', '复制诊断日志');
+    await panel.press('关闭历史记录');
+  };
+  await panel.expectText('已暂停');
+  await oneRow('自动暂停');
+  await type.evaluate(el => {
+    el.textContent = '';
+  });
+  await panel.press('继续任务');
+  await panel.expectText('等待“我的积分”页面就绪');
+  await oneRow('运行中');
+  await page.reload();
+  await panel.expectText('等待“我的积分”页面就绪');
+  await type.evaluate(el => {
+    el.textContent = '其他积分';
+  });
+  await panel.expectText('已暂停');
+  await oneRow('自动暂停');
+  await points.reload();
+  await panel.press('继续任务');
+  await panel.expectText('已达标');
+  await oneRow('已达标');
+  expect(opened).toHaveLength(0);
+});
+
+test('同时关闭三篇文章再手动重开，原列表变为已读才计数，保留手动标签页', async ({ extension }) => {
+  const { page, panel, opened } = extension;
+  await page.locator('main i').evaluate(mark => mark.remove());
+  const urls = await page.locator('main a').evaluate((link: HTMLAnchorElement) => {
+    const urls = [link.href];
+    for (const i of [2, 3]) {
+      const row = link.parentElement!.cloneNode(true) as HTMLElement;
+      const other = row.querySelector('a')!;
+      other.textContent = `测试文章 ${i}`;
+      other.href = link.href.replace('post-1', `post-${i}`);
+      link.closest('main')!.append(row);
+      urls.push(other.href);
+    }
+    return urls;
+  });
+  await page.context().route(new URL('.', page.url()).href, handler =>
+    handler.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: '<main data-current-user-id="offline-user"><button class="review-content-bottom-item" onclick="this.textContent=1">点赞</button></main>',
+    })
+  );
+  await panel.press('开始');
+  await until('已打开三个详情页', () => opened.length === 3);
+  await Promise.all(opened.map(tab => tab.close()));
+  await panel.expectText('查看未确认记录');
+  const manuals = [];
+  for (const url of urls) {
+    const manual = await page.context().newPage();
+    await manual.goto(url);
+    await expect(manual.locator('button')).toHaveText('点赞');
+    manuals.push(manual);
+  }
+  await page.bringToFront();
+  await panel.expectText('累计确认 0 篇 · 未确认 3 篇');
+  await page.locator('main a').evaluateAll(links => {
+    for (const link of links) link.insertAdjacentHTML('afterend', '<i>已读</i>');
+  });
+  await panel.expectText('自动化已完成');
+  await panel.press('历史记录');
+  await panel.expectHistory('新增阅读 3 篇');
+  await panel.expectHistory('新增点赞 0 次');
+  for (const manual of manuals) {
+    expect(manual.isClosed()).toBe(false);
+    await expect(manual.locator('button')).toHaveText('点赞');
+  }
+  expect(opened).toHaveLength(6);
+});
+
+test('查询超时后点继续触发第二次实际查询，列表恢复后不重复打开原文', async ({ extension }) => {
+  test.setTimeout(75000);
+  const { page, panel, opened } = extension;
+  await page.locator('main i').evaluate(mark => mark.remove());
+  await page.evaluate(() => {
+    const button = document.createElement('button');
+    button.textContent = '查询';
+    button.id = 'btn1';
+    button.dataset.queries = '0';
+    const link = document.querySelector<HTMLAnchorElement>('main a')!;
+    const original = link.href;
+    button.onclick = () => {
+      const count = Number(button.dataset.queries) + 1;
+      button.dataset.queries = String(count);
+      if (count === 1) link.href = original.replace('post-1', 'different-post');
+      else {
+        link.href = `${original}&from=query`;
+        link.insertAdjacentHTML('afterend', '<i>已读</i>');
+      }
+    };
+    document.body.append(button);
+  });
+  await panel.press('开始');
+  const original = await until('已打开原文', () => opened[0]);
+  await original.close();
+  const query = page.locator('#btn1');
+  await expect(query).toHaveAttribute('data-queries', '1');
+  await expect.poll(() => panel.buttons(), { timeout: 26000 }).toContain('继续任务');
+  await panel.expectText('恢复原筛选和排序');
+  await query.evaluate(button => button.classList.add('ant-btn-loading'));
+  await panel.press('继续任务');
+  await panel.expectText('正在等待查询按钮可用');
+  await expect(query).toHaveAttribute('data-queries', '1');
+  await query.evaluate(button => button.classList.remove('ant-btn-loading'));
+  await expect(query).toHaveAttribute('data-queries', '2', { timeout: 5000 });
+  await panel.expectText('遍历结束');
+  await panel.press('历史记录');
+  await panel.expectHistory('已完成');
+  expect((await panel.measure('dialog', '历史记录')).text.match(/新增阅读/g)).toHaveLength(1);
+  expect(opened).toHaveLength(1);
+});
+
+test('查分过程中手动刷新同一个积分页，重连后只用新结果且保留原起始分', async ({ extension }) => {
+  const { points, panel, opened } = extension;
+  const button = points.locator('#btn1');
+  await panel.setTarget('25');
+  await panel.press('自动切换栏目', 'switch');
+  await panel.press('开始');
+  const detail = await until('以 90 分为起始分', () => opened[0]);
+  await button.evaluate(el => {
+    el.onclick = () => {
+      el.dataset.queries = '2';
+    };
+  });
+  await detail.close();
+  await expect(button).toHaveAttribute('data-queries', '2');
+  await points.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const result = document.querySelector('.warning')!;
+      result.textContent = result.textContent.replace('90 分', '120 分');
+    });
+  });
+  await points.reload();
+  await panel.expectText('已达标');
+  await panel.expectText('起始 90 分 · 当前 120 分');
+  await panel.press('历史记录');
+  await panel.expectHistory('新增积分 +30');
+  expect(opened).toHaveLength(1);
+});
+
+test('整页刷新后筛选结果没有分页，点继续重新查询后定位原页', async ({ extension }) => {
+  const { page, panel, opened } = extension;
+  await page.getByText('2', { exact: true }).click();
+  await panel.press('开始');
+  await panel.expectText('本页待处理 0 篇 · 后台 1 篇');
+  await panel.press('暂停');
+  await panel.expectText('已暂停');
+  await (await until('已打开文章', () => opened[0])).close();
+  await page.addInitScript(() => {
+    document.addEventListener('DOMContentLoaded', () => {
+      const bar = document.querySelector('.ant-pagination')!;
+      bar.remove();
+      document.querySelector('main')!.innerHTML =
+        '<div class="publicity-more-right-cart"><span class="ant-empty">暂无数据</span></div>';
+      const query = document.createElement('button');
+      query.textContent = '查询';
+      query.id = 'btn1';
+      query.dataset.queries = '0';
+      query.onclick = () => {
+        query.dataset.queries = String(Number(query.dataset.queries) + 1);
+        document.body.append(bar);
+        bar.querySelector<HTMLElement>('.ant-pagination-item')!.click();
+      };
+      document.body.append(query);
+    });
+  });
+  await page.reload();
+  await panel.expectText('已暂停');
+  const query = page.locator('#btn1');
+  await expect(query).toHaveAttribute('data-queries', '0');
+  await panel.press('继续任务');
+  await expect(page.locator('.ant-pagination-item-active')).toHaveText('2');
+  await panel.expectText('遍历结束');
+  await expect(query).toHaveAttribute('data-queries', '1');
+  expect(opened).toHaveLength(1);
+});
+
+test('从未确认记录手动重开，账号晚于正文加载也能关联，且保留原文', async ({ extension }) => {
+  const { page, panel, opened } = extension;
+  await page.locator('main i').evaluate(mark => mark.remove());
+  await page.locator('main a').evaluate(link => link.setAttribute('aria-label', '原列表中的文章'));
+  await page.context().route(new URL('.', page.url()).href, handler =>
+    handler.fulfill({
+      contentType: 'text/html; charset=utf-8',
+      body: '<main><button class="review-content-bottom-item" onclick="this.textContent=1">点赞</button></main>',
+    })
+  );
+  await panel.press('开始');
+  await (await until('已打开文章', () => opened[0])).close();
+  await panel.expectText('查看未确认记录');
+  await panel.press('暂停');
+  await panel.expectText('已暂停');
+  await panel.press('查看未确认记录（1）');
+  const link = await until('链接已展开', async () => {
+    const node = await panel.measure('link', '测试文章 1');
+    return node.expanded && node;
+  });
+  const popup = page.context().waitForEvent('page');
+  await page.mouse.click(link.x, link.y);
+  const manual = await popup;
+  await expect(manual.locator('button')).toHaveText('点赞');
+  const worker = await extensionWorker(page);
+  const matched = () =>
+    worker.evaluate(async () => {
+      const entries = Object.entries(await chrome.storage.session.get(null));
+      const job = entries.find(([key]) => key.startsWith('job:'))?.[1] as {
+        records: { check?: { reopened?: boolean } }[];
+      };
+      return !!job.records[0]?.check?.reopened;
+    });
+  expect(await matched()).toBe(false);
+  await manual.locator('main').evaluate(el => (el.dataset.currentUserId = 'offline-user'));
+  await expect.poll(matched).toBe(true);
+  await page.bringToFront();
+  await page.locator('main a').evaluate(link => link.insertAdjacentHTML('afterend', '<i>已读</i>'));
+  await panel.press('继续任务');
+  await panel.expectText('自动化已完成');
+  await panel.press('历史记录');
+  await panel.expectHistory('新增阅读 1 篇');
+  await panel.expectHistory('新增点赞 0 次');
+  await expect(manual.locator('button')).toHaveText('点赞');
+  expect(opened).toHaveLength(2);
 });

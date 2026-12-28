@@ -1,7 +1,9 @@
 import * as fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
+import { trace } from '@/content/diagnostics';
 import { historyView, panelView } from '@/panel/view-model';
 import type { Command } from '@/protocol';
+import { version } from '../../package.json';
 import { appBase, content, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
 
@@ -84,6 +86,79 @@ async function setup(target = '') {
   };
 }
 
+test.each([
+  [{ page: '2' }, '页码从第 1 页变为第 2 页'],
+  [{ list: [], empty: true, signature: '[]' }, '本页文章从 1 篇变为 0 篇'],
+  [{ signature: '不应记录的文章标题和链接' }, '本页文章的标题、链接或顺序有变化'],
+  [{ column: '不应记录的页面原文' }, '页面顶部的栏目路径已变化'],
+] as const)('后台检测到 %j 变化时保留具体原因，刷新后仍能查看', async (change, reason) => {
+  const { env, runner, page, tick, reload, events } = await setup();
+  vi.stubGlobal('document', { hidden: true });
+  events.loseEnd = true;
+  Object.assign(page, change);
+  await tick();
+  expect(runner.state().task).toBeNull();
+  await reload();
+  const entries = await env.db.history.toArray();
+  expect(entries).toHaveLength(1);
+  const { row } = entries[0]!;
+  expect(row.status).toBe('已停止');
+  expect(row.reason).toContain(reason);
+  expect(row.diagnostic).toContain('列表在后台');
+  expect(row.diagnostic).toMatch(/开始.*已派发.*停止/s);
+  expect(JSON.stringify(row)).not.toMatch(/不应记录|模拟文章|test-owner|articleId|https:/);
+});
+
+test('运行中可以复制最近的步骤，重复等待不刷屏也不额外保存进度', async () => {
+  const { runner, env, task, tick } = await setup();
+  const write = vi.spyOn(env.db.progress, 'put');
+  vi.stubGlobal('document', { hidden: true });
+  await tick();
+  await tick();
+  task.hint = '页面提示含模拟文章和账号 test-owner';
+  const log = runner.currentLog()!;
+  expect(log).toContain(`uni-law v${version}`);
+  expect(log).toMatch(/运行中.*列表在后台.*已派发.*等待详情回执/s);
+  expect(log.match(/等待详情回执/g)).toHaveLength(1);
+  expect(log).not.toMatch(/模拟文章|test-owner|articleId|https:/);
+  expect(write).not.toHaveBeenCalled();
+  expect(await env.db.history.count()).toBe(0);
+  for (let i = 0; i < 15; i++) trace(task, i % 2 ? '翻页' : '列表就绪');
+  expect(task.trace).toHaveLength(12);
+  expect(runner.currentLog()).not.toContain('已派发');
+});
+
+test('未收到页面离开事件也能从最近一次进度保存找回中断前的步骤', async () => {
+  const { reload, env } = await setup();
+  await reload();
+  const [entry] = await env.db.history.toArray();
+  expect(entry?.row.status).toBe('中断');
+  expect(entry?.row.diagnostic).toContain('已派发');
+  expect(entry?.row.diagnostic).not.toMatch(/模拟文章|test-owner|articleId|https:/);
+});
+
+test('一篇后台超时只记未确认，忽略迟到回执且不擅自关页', async () => {
+  const { env, runner, task, tick } = await setup();
+  vi.stubGlobal('document', { hidden: true, querySelectorAll: () => [] });
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(task.lastTick! + 60_000);
+  await tick();
+  expect(task.stats.pending).toBe(1);
+  expect(task.expirePending).toBeUndefined();
+  for (let i = 0; i < 12; i++) {
+    clock.mockReturnValue(Date.now() + 5000);
+    await tick();
+  }
+  expect(task.mode).toBe('running');
+  expect(task.stats).toMatchObject({ pending: 0, missed: 1, confirmed: 0 });
+  expect(env.tabs.remove).not.toHaveBeenCalled();
+  expect(env.tabs.create).toHaveBeenCalledTimes(1);
+  runner.control('running');
+  await task.saving;
+  const entries = await env.db.history.toArray();
+  expect(entries).toHaveLength(1);
+  expect(entries[0]!.row).toMatchObject({ missed: 1, pauseKind: 'manual' });
+});
+
 test('暂停保存和停止回执乱序返回，旧回执不会覆盖已停止的任务', async () => {
   await fc.assert(
     fc.asyncProperty(fc.scheduler(), async scheduler => {
@@ -98,7 +173,9 @@ test('暂停保存和停止回执乱序返回，旧回执不会覆盖已停止�
       await scheduler.waitIdle();
       expect(runner.state()).toMatchObject({ task: null, ending: false, notice: '任务已停止。' });
       expect((await reload()).saved).toBeUndefined();
-      expect((await env.db.history.toArray()).map(entry => entry.row.status)).toEqual(['已暂停', '已停止']);
+      const entries = await env.db.history.toArray();
+      expect(entries.map(entry => entry.row.status)).toEqual(['已停止']);
+      expect(entries[0]!.row.events?.map(event => event.status)).toEqual(['手动暂停', '已停止']);
       expect(env.tabs.create).toHaveBeenCalledOnce();
     }),
     { numRuns: 12, seed: 20261223 }

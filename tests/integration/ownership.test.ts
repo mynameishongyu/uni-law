@@ -1,5 +1,6 @@
 import * as fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
+import { skippedCount } from '@/task/receipts';
 import { appBase, content, checkpoint as defaults, stubRequest, worker } from '../helpers/extension';
 import { listSnapshot } from '../helpers/list';
 
@@ -144,13 +145,21 @@ test.each(['无法解析', '创建失败'])('%s 时面板显示标题，进度�
   app.runtime.request = stubRequest((kind, data) => env.send({ kind, ...data }, tab(1)));
   const runner = app.createRunner({ render() {}, repaint() {} });
   runner.control('idle', { target: '', kind: 'delta', multi: false });
-  await vi.waitFor(() => {
+  const task = runner.state().task!;
+  const now = vi.spyOn(Date, 'now');
+  for (let i = 0; i < 5; i++) {
     runner.tick(snapshot);
-    expect(runner.state().task!.mode).toBe('paused');
-  });
-  expect(runner.state().task!.hint).toContain(article.textContent);
+    await vi.waitFor(() => expect(task.busy || !!task.saving).toBe(false), { interval: 5 });
+    if (i === 1) expect(task.hint).toContain(article.textContent);
+    now.mockReturnValue(Date.now() + 5000);
+  }
+  expect(skippedCount(task)).toBe(1);
+  if (failure === '创建失败') expect(task.missingIds).toEqual([app.platform.detailId(new URL(open.url))]);
+  expect(task.mode).toBe('running');
+  runner.control('running');
+  await task.saving;
   const { rows } = await env.send({ kind: 'history' }, tab(1));
-  expect(rows[0].reason).toContain('当前条目');
+  expect(rows[0].missed).toBe(1);
   const serialized = JSON.stringify([await env.db.progress.toArray(), rows]);
   expect(serialized).not.toMatch(/案例|模拟内部标题|下一行/);
 });

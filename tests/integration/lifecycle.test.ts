@@ -2,10 +2,9 @@ import * as fc from 'fast-check';
 import { expect, test, vi } from 'vitest';
 import { appBase, checkpoint, worker } from '../helpers/extension';
 
+const articles = ['a', 'b', 'c', 'd', 'e'];
 const event = fc.constantFrom(
-  'a',
-  'b',
-  'c',
+  ...articles,
   'toggle',
   'activate',
   'close',
@@ -18,6 +17,40 @@ const event = fc.constantFrom(
   'clear'
 );
 const connect = { kind: 'connect', account: 'sample' };
+
+test.each([
+  { target: null, limit: 4 },
+  { target: 10, limit: 1 },
+])('目标 $target 时只在原窗口后台打开 $limit 篇，空出一个位置后才补开', async ({ target, limit }) => {
+  const { app, tabs, send, listeners } = worker();
+  const list = {
+    id: 'test',
+    frameId: 0,
+    documentId: 'list',
+    tab: { id: 1, windowId: 2 },
+    url: `${appBase + app.platform.LIST}index?columnTwo=1`,
+  };
+  const run = 'capacity';
+  const goal = { kind: 'delta', target, date: checkpoint.day, base: null, total: null };
+  const state = { ...checkpoint, size: articles.length, goal };
+  const open = (id: number) => {
+    const url = `${appBase + app.platform.DETAIL}index?articleId=${id}`;
+    return send({ kind: 'open', run, title: String(id), url }, list);
+  };
+  let tabId = 1;
+  tabs.sendMessage.mockResolvedValue('running');
+  tabs.create.mockImplementation(async opts => ({ ...opts, id: ++tabId }));
+  await send(connect, list);
+  expect(await send({ kind: 'start', run, state }, list)).toBe(true);
+  for (let id = 1; id <= limit; id++) expect(await open(id)).toBe(true);
+  expect(await open(limit + 1)).toBe(false);
+  expect(tabs.create).toHaveBeenCalledTimes(limit);
+  listeners.removed!(2);
+  expect(await open(limit + 1)).toBe(true);
+  expect(tabs.create).toHaveBeenCalledTimes(limit + 1);
+  for (const [options] of tabs.create.mock.calls)
+    expect(options).toMatchObject({ windowId: 2, active: false });
+});
 
 test('任意组合的派发、接管、中断、旧文档回写和清空历史都保持任务归属及计数一致', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -59,8 +92,8 @@ test('任意组合的派发、接管、中断、旧文档回写和清空历史�
         expect(await env.send({ kind: 'start', run, state: checkpoint }, list)).toBe(true);
         const seen = new Set<string>();
         for (const [i, action] of ['a', ...events].entries()) {
-          if (action === 'a' || action === 'b' || action === 'c') {
-            const allowed = mode === 'running' && pending.size < 2 && !seen.has(action);
+          if (articles.includes(action)) {
+            const allowed = mode === 'running' && pending.size < 4 && !seen.has(action);
             const url = `${appBase + env.app.platform.DETAIL}index?articleId=${action}`;
             expect(await env.send({ kind: 'open', run, url, title: action }, list)).toBe(allowed);
             if (allowed) {

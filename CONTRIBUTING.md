@@ -7,4 +7,6 @@
 - [报告问题](https://github.com/mynameishongyu/uni-law/issues/new?template=bug-report.yml)时，请说明操作步骤、预期结果和实际情况。使用环境选填，可提供 uni-law 版本、Chrome 版本和操作系统。
 - [建议功能](https://github.com/mynameishongyu/uni-law/issues/new?template=feature-request.yml)时，请描述使用场景和期望效果。
 
+遇到任务中断或长时间没有进展时，可打开「历史记录」，点击「复制诊断日志」。请先检查内容，只附上与问题相关的片段。
+
 Issue 内容公开。提交前请隐去正文和截图中的账号、内部文章标题和链接、Cookie 及其他凭据。
